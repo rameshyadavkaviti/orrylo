@@ -88,6 +88,46 @@ export default function Rylo() {
       </div>
     </section>
 
+    <section className="shell pb-16">
+      <div className="rounded-2xl border border-[#dca2af]/25 bg-[radial-gradient(ellipse_at_85%_0%,rgba(183,107,124,.13),transparent_58%),#181B21] p-7 sm:p-10">
+        <div className="kicker">Issuer security milestone</div>
+        <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+          RYLO issuer <span className="gradient-text">locked.</span>
+        </h2>
+        <p className="description mt-3 max-w-2xl text-sm leading-7">
+          The issuer-lock transaction was reported successful on Stellar Mainnet.
+          The issuer's master signing weight is now zero and the AUTH_IMMUTABLE flag is enabled.
+        </p>
+        <div className="mt-7 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+            <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">Master weight</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">0</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+            <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">AUTH_IMMUTABLE</p>
+            <p className="mt-2 text-2xl font-semibold">Enabled</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+            <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">Stellar ledger</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">65854675</p>
+          </div>
+        </div>
+        <div className="mt-5 rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+          <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">Issuer-lock transaction hash</p>
+          <p className="mt-2 break-all font-mono text-xs leading-6 text-[#d5c7cc]">e9528c285064f26a24c749a037d6e8621c0deb9ce1b5779107b2c01226201244</p>
+          <a href={"https://stellar.expert/explorer/public/tx/e9528c285064f26a24c749a037d6e8621c0deb9ce1b5779107b2c01226201244"}
+            target="_blank" rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#e2aebb] hover:underline">
+            Inspect issuer-lock transaction on Stellar Explorer <ArrowUpRight size={15}/>
+          </a>
+        </div>
+        <p className="mt-4 text-xs leading-6 text-[#aeb1b8]">
+          Issuer: {issuer} · Home domain: orrylo.com · The pre-lock signer audit was reported as passed.
+          An immutable issuer configuration does not by itself establish token distribution, circulating supply or market integrity.
+        </p>
+      </div>
+    </section>
+
     <section className="shell section">
       <div className="kicker">Why human-centered agents?</div>
       <h2 className="heading mt-6 max-w-[900px]">
