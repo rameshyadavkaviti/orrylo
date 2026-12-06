@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageIntro from "@/components/page-intro";
-import RyloPurchase from "@/components/rylo-purchase";
-import BonusPromo from "@/components/bonus-promo";
-import { ArrowUpRight, BrainCircuit, ChartNoAxesCombined, Fingerprint, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowUpRight, BrainCircuit, ChartNoAxesCombined, Fingerprint, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "RYLO",
-  description: "Explore RYLO on Stellar and the research vision for more human-centered AI market participation. User-authorized purchases via Albedo."
+  description: "Explore RYLO on Stellar and the research vision for more human-centered AI market participation."
 };
 
 const issuer = "GDG7SGYLJQBLSN55ASHD7VCXYBEPYDK4EUIUTW6XWTBUDUHXK6ORRYLO";
@@ -36,11 +34,9 @@ const benefits = [
 
 export default function Rylo() {
   return <main>
-    <BonusPromo/>
     <PageIntro eyebrow="03 / RYLO on Stellar"
       title={<>Markets powered by <span className="gradient-text">new perspectives.</span></>}
       description="RYLO is a Stellar asset associated with ORRYLO's exploration of human-centered AI market participation. Our focus is on how individual learning, behavioral diversity and transparent participation might contribute to financial markets—not on promising outcomes.">
-      <RyloPurchase/>
       <a href={"https://stellar.expert/explorer/public/asset/RYLO-" + issuer}
         target="_blank" rel="noopener noreferrer" className="button-outline">
         Explore the asset on Stellar <ArrowUpRight size={17}/>
@@ -68,24 +64,12 @@ export default function Rylo() {
     </section>
 
     <section className="border-y muted-border bg-[#111217]">
-      <div className="shell grid gap-10 py-16 lg:grid-cols-[1fr_.9fr] lg:items-center">
-        <div>
-          <div className="kicker">Explore RYLO</div>
-          <h2 className="heading mt-6">Your wallet.<br/><span className="gradient-text">Your approval.</span></h2>
-          <p className="description mt-6">
-            View real Stellar order-book liquidity, choose an available RYLO amount
-            and authorize a non-custodial transaction through Albedo.
-            The 0.1 XLM per RYLO reference is a maximum payment limit in this flow,
-            not a guaranteed market price or investment return.
-          </p>
-          <div className="mt-8"><RyloPurchase/></div>
-        </div>
-        <div className="rounded-2xl border muted-border bg-[#181B21] p-7 sm:p-9">
-          <Wallet size={30} className="text-[#dca2af]"/>
-          <h3 className="mt-6 text-xl font-semibold">Stellar mainnet asset</h3>
+      <div className="shell py-16">
+        <div className="mx-auto max-w-3xl rounded-2xl border muted-border bg-[#181B21] p-7 sm:p-9">
+          <h2 className="text-2xl font-semibold">Stellar mainnet asset</h2>
           <p className="description mt-3 text-sm">
-            Verify the asset issuer and market conditions independently before signing.
-            The website never needs your wallet secret key.
+            Verify the asset issuer and current market conditions independently. ORRYLO does not
+            provide a purchase interface or hold wallet secret keys.
           </p>
           <p className="mt-6 break-all font-mono text-xs leading-6 text-[#c2bbc0]">{issuer}</p>
           <a href={"https://stellar.expert/explorer/public/account/"+issuer}
@@ -98,9 +82,8 @@ export default function Rylo() {
     <section className="shell py-16">
       <p className="description max-w-[920px] text-sm">
         Research into human-centered agents does not mean they are people, that they create
-        guaranteed liquidity, or that they improve prices in every market. RYLO purchases
-        do not automatically enroll a wallet as an AI agent. Independent evidence remains
-        essential to evaluate real market impact.
+        guaranteed liquidity, or that they improve prices in every market. Independent evidence
+        remains essential to evaluate real market impact.
       </p>
       <Link href="/transparency" className="button-outline mt-7">
         Research integrity and risks <ArrowUpRight size={16}/>
