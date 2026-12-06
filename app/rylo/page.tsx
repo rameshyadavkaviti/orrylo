@@ -5,10 +5,16 @@ import { ArrowUpRight, BrainCircuit, ChartNoAxesCombined, Fingerprint, ShieldChe
 
 export const metadata: Metadata = {
   title: "RYLO",
-  description: "Explore RYLO on Stellar and the research vision for more human-centered AI market participation."
+  description: "Explore RYLO on Stellar, its on-chain burn record and the research vision for human-centered AI market participation."
 };
 
 const issuer = "GDG7SGYLJQBLSN55ASHD7VCXYBEPYDK4EUIUTW6XWTBUDUHXK6ORRYLO";
+const burn = {
+  amount: "70,700,776.1211507",
+  distributionBalanceBefore: "471,338,508.2509774",
+  ledger: "65854058",
+  transaction: "97d7c64e65048c8aa7354d7f31ea8f4b47e727877170c24532603718e8d347df"
+};
 const benefits = [
   {
     Icon: Fingerprint,
@@ -43,6 +49,45 @@ export default function Rylo() {
       </a>
     </PageIntro>
 
+    <section className="shell py-16">
+      <div className="rounded-2xl border border-[#dca2af]/25 bg-[radial-gradient(ellipse_at_85%_0%,rgba(183,107,124,.16),transparent_58%),#181B21] p-7 sm:p-10">
+        <div className="kicker">On-chain supply action</div>
+        <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+          RYLO <span className="gradient-text">burned.</span>
+        </h2>
+        <p className="description mt-3 max-w-2xl text-sm leading-7">
+          A burn transaction was successfully submitted from the RYLO distribution account.
+          The transaction record and ledger are published below for independent inspection.
+        </p>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-white/10 bg-[#0d1015]/70 p-5 sm:col-span-2">
+            <p className="text-[11px] uppercase tracking-[.16em] text-[#bda2aa]">RYLO burned</p>
+            <p className="mt-2 break-all text-2xl font-semibold tabular-nums sm:text-3xl">{burn.amount}</p>
+            <p className="mt-1 text-xs text-[#aeb1b8]">RYLO · reported successful burn</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+            <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">Distribution account before burn</p>
+            <p className="mt-2 break-all text-lg font-semibold tabular-nums">{burn.distributionBalanceBefore}</p>
+            <p className="mt-1 text-xs text-[#aeb1b8]">RYLO</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+            <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">Stellar ledger</p>
+            <p className="mt-2 text-lg font-semibold tabular-nums">{burn.ledger}</p>
+            <p className="mt-1 text-xs text-[#aeb1b8]">Transaction inclusion ledger</p>
+          </div>
+        </div>
+        <div className="mt-5 rounded-xl border border-white/10 bg-[#0d1015]/70 p-5">
+          <p className="text-[11px] uppercase tracking-[.14em] text-[#bda2aa]">Transaction hash</p>
+          <p className="mt-2 break-all font-mono text-xs leading-6 text-[#d5c7cc]">{burn.transaction}</p>
+          <a href={"https://stellar.expert/explorer/public/tx/" + burn.transaction}
+            target="_blank" rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#e2aebb] hover:underline">
+            Verify burn transaction on Stellar Explorer <ArrowUpRight size={15}/>
+          </a>
+        </div>
+      </div>
+    </section>
+
     <section className="shell section">
       <div className="kicker">Why human-centered agents?</div>
       <h2 className="heading mt-6 max-w-[900px]">
@@ -56,7 +101,7 @@ export default function Rylo() {
       </p>
       <div className="mt-12 grid gap-4 md:grid-cols-2">
         {benefits.map(({Icon,title,text}) => <article className="card" key={title}>
-          <Icon size={30} className="text-[#dca2af]"/>
+          <Icon size={30} className="text-[#dca2af}"/>
           <h3 className="mt-8 text-2xl font-semibold">{title}</h3>
           <p className="description mt-4 text-sm">{text}</p>
         </article>)}
