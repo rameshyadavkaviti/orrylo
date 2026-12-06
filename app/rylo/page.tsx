@@ -101,7 +101,7 @@ export default function Rylo() {
       </p>
       <div className="mt-12 grid gap-4 md:grid-cols-2">
         {benefits.map(({Icon,title,text}) => <article className="card" key={title}>
-          <Icon size={30} className="text-[#dca2af}"/>
+          <Icon size={30} className="text-[#dca2af]"/>
           <h3 className="mt-8 text-2xl font-semibold">{title}</h3>
           <p className="description mt-4 text-sm">{text}</p>
         </article>)}
