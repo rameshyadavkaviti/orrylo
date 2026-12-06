@@ -4,7 +4,7 @@ ORRYLO combines an informational/disclosure website with a separately deployed P
 
 ## Public site architecture
 
-The website provides independent routes: `/`, `/vision`, `/technology`, `/rylo`, `/transparency`, and `/status`. Shared fixed navigation and footer live in the Next.js App Router root layout. The non-custodial RYLO buy modal remains Albedo-signed and subject to real Stellar liquidity and a 0.1 XLM/RYLO price cap. Unreleased financial roadmaps and token-allocation proposals are not presented in public website routes or quote API responses. The public focus is human-centered AI research, with clear limitations and market-risk disclosures. Next.js generates the sitemap at `/sitemap.xml`.
+The website provides independent routes: `/`, `/vision`, `/technology`, `/rylo`, `/transparency`, and `/status`. Shared fixed navigation and footer live in the Next.js App Router root layout. As of 2026-12-06, the public RYLO purchase modal and Albedo purchase entry points have been removed. The RYLO page remains informational and links to external Stellar Explorer asset and issuer details. Do not restore website purchase functionality without new owner approval. Unreleased financial roadmaps and token-allocation proposals are not presented in public website routes or quote API responses. The public focus is human-centered AI research, with clear limitations and market-risk disclosures. Next.js generates the sitemap at `/sitemap.xml`.
 
 ## Stack
 
@@ -32,25 +32,23 @@ The isolated service in [`services/agent-core`](services/agent-core) verifies en
 
 Read [AGENTS.md](AGENTS.md), [product scope](docs/PRODUCT_SCOPE.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md), [claims](docs/CLAIMS_AND_EVIDENCE.md), [integrity](docs/MARKET_INTEGRITY.md), and [deployment](docs/DEPLOYMENT.md). The website remains informational and operationally separate from Agent Core. No live trading execution is authorized. Do not import private VEYRIX data, keys or secrets.
 
-## RYLO bonus campaign (inactive until provisioned)
+## Legacy RYLO bonus backend (not exposed on the public website)
 
-Code provides a 36% RYLO promotional bonus for **at least 500 RYLO purchased through the official site**, limited to one successfully paid reward per wallet per campaign. The promotional preview is not a claim that any reward has been funded or issued. The website must never sign bonus transfers itself.
+The repository retains backend code for the previously designed 36% RYLO promotional bonus for eligible website purchases of at least 500 RYLO. This is legacy functionality only: the public website purchase flow has been removed, so the campaign is not accessible to visitors through orrylo.com. Do not activate, advertise or treat this campaign as available without new owner approval and a separately verified purchase and fulfillment flow.
 
-Server-side API stores a transaction hash **when the site prepares the buyer's exact Stellar XDR**, then the isolated payout worker independently verifies its successful source account, path payment and destination on Horizon. Durable PostgreSQL records, an advisory lock and an on-chain-identifiable signed payout envelope prevent duplicate transfers. A payout that cannot be reconciled stays in manual review, not auto re-signed.
+Server-side API stores a transaction hash when the legacy site flow prepares the buyer's exact Stellar XDR, then the isolated payout worker independently verifies its successful source account, path payment and destination on Horizon. Durable PostgreSQL records, an advisory lock and an on-chain-identifiable signed payout envelope prevent duplicate transfers. A payout that cannot be reconciled stays in manual review, not auto re-signed.
 
-Provision the web service's `DATABASE_URL` via Railway Postgres reference and supply `RYLO_BONUS_CAMPAIGN_MAX_RYLO` (a pre-funded, limited budget). Keep `RYLO_BONUS_CAMPAIGN_ACTIVE=false` and `RYLO_BONUS_FULFILLMENT_READY=false` until the worker is configured and a test receipt has confirmed. **Never put a funding wallet secret into the web service**.
+Provisioning and activation details below are retained for historical maintenance only. They do not authorize restoring the website purchase interface. Never put a funding wallet secret into the web service.
 
-In a separate Railway service from this repository, set start command `npm run bonus:worker`, then configure `DATABASE_URL`, `RYLO_BONUS_SECRET` (sealed secret), `RYLO_BONUS_PUBLIC_KEY`, `RYLO_BONUS_CAMPAIGN_MAX_RYLO`, `RYLO_BONUS_CAMPAIGN_ACTIVE=true` and `RYLO_BONUS_PAYOUT_ENABLED=true`. The source wallet must be different from the issuer and funded with transferable RYLO and XLM. Set optional comma-separated `RYLO_BONUS_EXCLUDED_PUBLIC_KEYS` on both services to exclude related owners. The website can display the campaign as active only after the worker has passed live signing and balance checks and the campaign has been funded.
+In a separate Railway service from this repository, the historical worker start command is `npm run bonus:worker`. Its signer secret belongs only in that worker's sealed Railway environment variable. The source wallet must be different from the issuer and funded with transferable RYLO and XLM. The website must not display this campaign as active.
 
 ### Bonus anti-abuse and payout activation
 
-For a bonus-eligible purchase, Albedo signs a fresh, short-lived wallet-ownership challenge before the website prepares a transaction. The server verifies the signature and consumes the nonce atomically with the budget reservation. A purchase prepared without a valid challenge is not enrolled for a bonus. The website also displays that the reward is **one per wallet per campaign** and only applies to purchases **500 RYLO or more (inclusive)**.
-
-The separate payout worker may use Railway cron with `RYLO_BONUS_RUN_ONCE=true` and a 5-minute schedule, with `RYLO_BONUS_PAYOUT_ENABLED=false` until a dedicated funded and verified wallet is available. Its secret belongs **only** in the worker's sealed Railway environment variable. The external-facing web service should have a **dedicated, least-privileged** bonus ledger database role or separate database before activating bonus recording.
+The legacy flow required Albedo to sign a fresh, short-lived wallet-ownership challenge before the website prepared a transaction. The server verified the signature and consumed the nonce atomically with the budget reservation. This mechanism is not currently reachable from the public website.
 
 ### Updated bonus promotion terms (2026-11-25)
 
-Promotion `rylo_bonus_v2` replaces the original unactivated 50%-over-1,000 preview. The new minimum is **500 RYLO inclusive**; the bonus is **36% of the verified purchase** (500 → 180 RYLO, 1,000 → 360 RYLO). The website remains in preview until the dedicated bonus-distribution service has a funded signer, a provisioned ledger, and verified activation. Previous campaign identifiers are retained only in the database history; they are not silently rewritten to new reward amounts.
+Promotion `rylo_bonus_v2` replaced the original unactivated 50%-over-1,000 preview. The historic minimum was 500 RYLO inclusive; the historic bonus rate was 36% of a verified purchase. These terms are retained for database/history interpretation only and are not an active public offer.
 
 ## Create Token integration (27 Nov 2026)
 
