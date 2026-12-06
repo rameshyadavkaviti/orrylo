@@ -56,3 +56,9 @@ Prior XLM accumulation bots, multiasset strategies and market alerts are not par
 ## RYLO burn record — 2026-12-06
 
 A burn of **70,700,776.1211507 RYLO** was reported successful from the distribution account. The reported pre-burn distribution balance was **471,338,508.2509774 RYLO**. Stellar transaction: [97d7c64e65048c8aa7354d7f31ea8f4b47e727877170c24532603718e8d347df](https://stellar.expert/explorer/public/tx/97d7c64e65048c8aa7354d7f31ea8f4b47e727877170c24532603718e8d347df), ledger **65854058**. Do not infer the total circulating-supply reduction or a final supply figure from the distribution-account balance alone.
+
+## RYLO issuer lock — 2026-12-06
+
+The issuer-lock operation for issuer `GDG7SGYLJQBLSN55ASHD7VCXYBEPYDK4EUIUTW6XWTBUDUHXK6ORRYLO` on Stellar Mainnet was reported successful. Reported transaction: [e9528c285064f26a24c749a037d6e8621c0deb9ce1b5779107b2c01226201244](https://stellar.expert/explorer/public/tx/e9528c285064f26a24c749a037d6e8621c0deb9ce1b5779107b2c01226201244), ledger **65854675**. Reported post-operation state: master signing weight **0** and `AUTH_IMMUTABLE` enabled. The pre-lock signer audit was reported as passed; remaining XLM was **4.1999800 XLM** at the time of the operation. Home domain: `orrylo.com`.
+
+This record documents the supplied execution result; it is not an independent verification. Do not infer total supply, circulating supply, distribution fairness or market integrity from issuer immutability alone.
