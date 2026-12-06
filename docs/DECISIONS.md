@@ -52,3 +52,5 @@ Human-like behavioral evolution is a **research objective**, not a verified dail
 
 ## Separate initiatives
 Prior XLM accumulation bots, multiasset strategies and market alerts are not part of the ORRYLO informational website without new approval. Historical VEYRIX P&L has not been independently audited.
+
+| 2026-12-06 | EXECUTED — RYLO DISTRIBUTION BURN | A burn of **70,700,776.1211507 RYLO** was reported successful from the distribution account. Reported pre-burn distribution balance: **471,338,508.2509774 RYLO**. Stellar transaction: `97d7c64e65048c8aa7354d7f31ea8f4b47e727877170c24532603718e8d347df`; ledger **65854058**. Public RYLO page displays the amount and transaction link. Do not infer the total circulating-supply reduction or a final supply figure from the distribution-account balance alone. |
