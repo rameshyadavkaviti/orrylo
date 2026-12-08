@@ -130,8 +130,13 @@ export class StellarTradeExecutor {
     bestBidXlm: number | null; bestAskXlm: number | null;
   }): { priceXlm: number; rational: RationalPrice; reservationId: string } | null {
     const now = Date.now();
+    for (const [key, entries] of this.quoteReservations) {
+      const active = entries.filter((item) => item.expiresAt > now);
+      if (active.length) this.quoteReservations.set(key, active);
+      else this.quoteReservations.delete(key);
+    }
     const marketKey = `${input.bestBidXlm ?? "none"}|${input.bestAskXlm ?? "none"}`;
-    const reservations = (this.quoteReservations.get(marketKey) ?? []).filter((item) => item.expiresAt > now);
+    const reservations = this.quoteReservations.get(marketKey) ?? [];
     const mid = input.bestBidXlm !== null && input.bestAskXlm !== null
       ? (input.bestBidXlm + input.bestAskXlm) / 2
       : input.bestAskXlm ?? input.bestBidXlm ?? input.targetXlm;
