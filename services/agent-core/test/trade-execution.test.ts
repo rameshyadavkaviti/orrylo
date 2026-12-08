@@ -75,7 +75,7 @@ test("micro-price BUY rounds up to the minimum viable notional without exceeding
   assert.equal(result.status, "submitted");
   assert.equal(submitted.length, 1);
   const op = submitted[0]!.operations[0]!;
-  const notional = Number(op.amount) * Number(op.price);
+  const notional = Number(op.buyAmount) * Number(op.price);
   assert.ok(notional >= 0.0001);
   assert.ok(notional <= 0.00011);
 });
