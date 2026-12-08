@@ -57,6 +57,17 @@ export type TradeExecutionResult =
   | { status: "blocked"; reason: "FREE_RESERVE" | "NO_RYLO" | "INVALID_PRICE" | "SIGNER_MISMATCH" | "OPEN_OFFER_CAP" | "MIN_ORDER_NOTIONAL" | "DUST_ORDER" | "FEE_RESERVE" };
 
 const fixed7 = (value: number): string => value.toFixed(7);
+
+// Stable per-wallet/per-offer variation: no shared random draw and no synchronized
+// cancel cadence. The same agent keeps its temperament across process restarts.
+const stableUnit = (value: string): number => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) / 0x1_0000_0000;
+};
 const number = (value: unknown): number => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -150,9 +161,15 @@ export class StellarTradeExecutor {
     const server = this.server();
     const book = await withReadTimeout(server.offers().forAccount(publicKey).limit(200).call(), "HORIZON_OFFERS_TIMEOUT", this.options.requestTimeoutMs);
     const offers = this.relevantOffers(book.records);
-    // Preserve every legitimate standing order while this wallet is at or below its
-    // configured cap, even if the order is old. Only cancel surplus RYLO/XLM orders.
+    // The hard cap is a safety boundary, not a target to fill or a reason to
+    // churn orders. Below the cap, standing offers are reviewed independently
+    // according to stable wallet temperament and each offer's own age/price.
     const excess = Math.max(0, offers.length - this.options.maxOpenOffers);
+    const temperament = stableUnit(publicKey);
+    const reviewWindow = Math.floor(now / (30 * 60_000));
+    const cancellationPropensity = 0.08 + temperament * 0.84;
+    const minimumAgeMs = 20 * 60_000 + (1 - temperament) * 180 * 60_000;
+    const deviationMultiple = 1.25 + (1 - temperament) * 0.55;
     const oldestFirst = [...offers].sort((a, b) => {
       const at = a.last_modified_time ? Date.parse(a.last_modified_time) : NaN;
       const bt = b.last_modified_time ? Date.parse(b.last_modified_time) : NaN;
@@ -176,22 +193,27 @@ export class StellarTradeExecutor {
     const marketStale = confirmedBid === null ? [] : oldestFirst.filter((offer) => {
       if (!offer.last_modified_time) return false;
       const age = now - Date.parse(offer.last_modified_time);
-      if (!Number.isFinite(age) || age < 20 * 60_000) return false;
+      if (!Number.isFinite(age) || age < minimumAgeMs) return false;
       const horizonPrice = Number(offer.price);
       if (!Number.isFinite(horizonPrice) || horizonPrice <= 0) return false;
       if (offer.selling.asset_type === "native") {
         const originalBuyXlm = 1 / horizonPrice;
         // Significant regime shift in either direction, not a tiny quote change.
-        return originalBuyXlm > confirmedBid * 1.65 || originalBuyXlm < confirmedBid / 1.65;
+        return originalBuyXlm > confirmedBid * deviationMultiple || originalBuyXlm < confirmedBid / deviationMultiple;
       }
       // Only stale, substantially UNDERPRICED sells in a narrow, confirmed
       // market can be retired. Do not infer fair value from a wide spread.
-      return confirmedNarrowMid !== null && horizonPrice < confirmedNarrowMid / 1.65;
+      return confirmedNarrowMid !== null && horizonPrice < confirmedNarrowMid / deviationMultiple;
     });
     const toRemove = new Map<string, AccountOffer>();
     for (const offer of oldestFirst.slice(0, excess)) toRemove.set(offer.id, offer);
-    for (const offer of marketStale) toRemove.set(offer.id, offer);
-    const cancel = [...toRemove.values()].slice(0, 4);
+    for (const offer of marketStale) {
+      // Decisive reviewers may retire every stale order; patient agents keep
+      // most orders or selectively retire only one or two.
+      const offerDraw = stableUnit(publicKey + ":" + offer.id + ":" + reviewWindow);
+      if (temperament >= 0.92 || offerDraw < cancellationPropensity) toRemove.set(offer.id, offer);
+    }
+    const cancel = [...toRemove.values()];
     if (!cancel.length) {
       this.lastSweep.set(publicKey, now);
       return { status: "noop", removed: 0 };
@@ -250,22 +272,14 @@ export class StellarTradeExecutor {
       withReadTimeout(server.offers().forAccount(intent.publicKey).limit(200).call(), "HORIZON_OFFERS_TIMEOUT", this.options.requestTimeoutMs),
     ]);
     const currentOffers = this.relevantOffers(open.records);
-    // If the account is at/over its RYLO/XLM offer limit, atomically retire
-    // its oldest pair-specific offer(s) and place the new decision in the same
-    // transaction. Never cancel unrelated asset pairs or another account's offers.
-    const replacementCount = Math.max(0, currentOffers.length - this.options.maxOpenOffers + 1);
-    const oldestOffers = [...currentOffers].sort((a, b) => {
-      const at = a.last_modified_time ? Date.parse(a.last_modified_time) : NaN;
-      const bt = b.last_modified_time ? Date.parse(b.last_modified_time) : NaN;
-      if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
-      const aid = BigInt(a.id), bid = BigInt(b.id);
-      return aid < bid ? -1 : aid > bid ? 1 : 0;
-    });
-    const replacedOffers = oldestOffers.slice(0, replacementCount);
-    const releasedXlm = replacedOffers.reduce((sum, offer) =>
-      sum + (offer.selling.asset_type === "native" ? number(offer.amount) : 0), 0);
-    const releasedRylo = replacedOffers.reduce((sum, offer) =>
-      sum + (offer.selling.asset_type !== "native" ? number(offer.amount) : 0), 0);
+    // Reaching the offer cap does not authorize an automatic cancel-and-replace.
+    // The agent's independent maintenance review may retire offers on a later
+    // cycle; until then this decision is still recorded, but no new offer is sent.
+    if (currentOffers.length >= this.options.maxOpenOffers) {
+      return { status: "blocked", reason: "OPEN_OFFER_CAP" };
+    }
+    const releasedXlm = 0;
+    const releasedRylo = 0;
     const native = account.balances.find((balance) => balance.asset_type === "native");
     const trustline = account.balances.find((balance) =>
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
@@ -403,18 +417,7 @@ export class StellarTradeExecutor {
         return { status: "blocked", reason: "FEE_RESERVE" };
       }
     }
-    let builder = new TransactionBuilder(account, { fee, networkPassphrase: Networks.PUBLIC });
-    for (const offer of replacedOffers) {
-      const selling = offer.selling.asset_type === "native" ? Asset.native() : this.rylo;
-      const buying = offer.buying.asset_type === "native" ? Asset.native() : this.rylo;
-      builder = builder.addOperation(Operation.manageSellOffer({
-        selling,
-        buying,
-        amount: "0",
-        price: offer.price && Number(offer.price) > 0 ? offer.price : "1",
-        offerId: offer.id,
-      }));
-    }
+    const builder = new TransactionBuilder(account, { fee, networkPassphrase: Networks.PUBLIC });
     const transaction = builder.addOperation(operation).setTimeout(60).build();
     transaction.sign(signer);
     const submitted = await server.submitTransaction(transaction);
