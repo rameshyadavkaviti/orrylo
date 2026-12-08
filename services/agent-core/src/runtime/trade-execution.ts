@@ -395,10 +395,9 @@ export class StellarTradeExecutor {
       // This avoids bunching every bullish agent exactly one price tick below the ask.
       // A bullish agent may quote ABOVE the current best bid, but never cross an ask:
       // controlled Stellar accounts must not match each other's orders.
-      const agentQuoteStyle = stableUnit(intent.publicKey);
       const pursuit = Math.min(0.95, Math.max(0.04, 0.08 + 0.43 * optimism
         + 0.20 * riskTolerance + 0.11 * confidence + 0.09 * urgency
-        - 0.16 * patience + 0.08 * trend + (agentQuoteStyle - 0.5) * 0.18));
+        - 0.16 * patience + 0.08 * trend + (explorationTendency - 0.5) * 0.12));
       const ask = intent.bestAskXlm;
       const bid = intent.bestBidXlm;
       if (ask !== null && ask <= 0.0000002) return { status: "blocked", reason: "INVALID_PRICE" };
@@ -437,14 +436,15 @@ export class StellarTradeExecutor {
       // An agent can ask above its reference when conviction/prudence justify it,
       // or voluntarily accept less when liquidity needs are high. Never force a sale
       // below a presumed acquisition cost (which is unknown until fills reconcile).
-      const agentQuoteStyle = stableUnit(intent.publicKey);
-      const subjective = valuationAnchor * (0.90 + 0.24 * patience
-        + 0.12 * (1 - riskTolerance) + 0.08 * optimism + 0.08 * trend
-        - 0.08 * urgency - 0.04 * confidence + (agentQuoteStyle - 0.5) * 0.08);
+      const subjective = valuationAnchor * (0.84 + 0.18 * patience
+        + 0.14 * prudence + 0.10 * ownershipAttachment + 0.10 * regretSensitivity
+        + 0.08 * lossSensitivity + 0.08 * opportunityCostConcern + 0.06 * optimism
+        + 0.06 * (1 - riskTolerance) + 0.08 * (scarcityExpectation - 0.5)
+        - 0.10 * urgency - 0.04 * confidence + 0.05 * aspirationGapSensitivity);
       const marketMid = intent.bestBidXlm !== null && intent.bestAskXlm !== null &&
         intent.bestBidXlm > 0 && intent.bestAskXlm > intent.bestBidXlm
         ? (intent.bestBidXlm + intent.bestAskXlm) / 2 : null;
-      const referenceFloor = intent.bestAskXlm ?? intent.referencePriceXlm;
+      const referenceFloor = intent.bestAskXlm ?? intent.bestBidXlm ?? intent.referencePriceXlm;
       const nonCrossing = (marketMid ?? referenceFloor) +
         Math.max(1e-12, (marketMid ?? referenceFloor) * 0.0003);
       const preferredPrice = Math.max(subjective, nonCrossing);
