@@ -163,6 +163,47 @@ test("90 concurrent agents receive distinct rational quotes without crossing the
   assert.equal(submitted.length, 90);
 });
 
+test("same-cycle BUY and SELL quotes from controlled agents cannot cross each other", async () => {
+  const buyWallet = Keypair.random();
+  const sellWallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const mockServer = {
+    loadAccount: async (publicKey: string) => Object.assign(new Account(publicKey, "1"), {
+      balances: [
+        { asset_type: "native", balance: "300.0000000", selling_liabilities: "0.0000000" },
+        { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer, balance: "2.0000000", selling_liabilities: "0.0000000" },
+      ],
+      subentry_count: 1,
+    }),
+    fetchBaseFee: async () => 100,
+    offers: () => ({ forAccount: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }),
+    submitTransaction: async (transaction: unknown) => {
+      submitted.push(transaction as { operations: Array<Record<string, unknown>> });
+      return { hash: String(submitted.length).padStart(64, "0") };
+    },
+  };
+  const executor = new StellarTradeExecutor({
+    server: mockServer, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const market = { bestBidXlm: 0.0000020, bestAskXlm: 0.0000028, referencePriceXlm: 0.0000024 };
+  const buy = await executor.execute({
+    action: "buy", publicKey: buyWallet.publicKey(), ...market,
+    learnedPriceAnchorXlm: market.referencePriceXlm, confidence: 0.8, urgency: 0.6,
+    riskTolerance: 0.9, optimism: 0.9, patience: 0.1,
+  }, buyWallet);
+  const sell = await executor.execute({
+    action: "sell", publicKey: sellWallet.publicKey(), ...market,
+    learnedPriceAnchorXlm: market.referencePriceXlm, confidence: 0.6, urgency: 0.2,
+    riskTolerance: 0.2, optimism: 0.4, patience: 0.9,
+  }, sellWallet);
+  assert.equal(buy.status, "submitted");
+  assert.equal(sell.status, "submitted");
+  if (buy.status === "submitted" && sell.status === "submitted") {
+    assert.ok(buy.priceXlm < sell.priceXlm, "reserved BUY and SELL quotes must remain non-crossing");
+  }
+});
+
 test("sell execution requires holdings and places an ask above the best bid", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
