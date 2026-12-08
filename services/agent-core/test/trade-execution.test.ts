@@ -44,19 +44,19 @@ test("portfolio inspection bounds stalled Horizon account reads", async () => {
   await assert.rejects(executor.inspect(wallet.publicKey()), { name: "HorizonReadTimeoutError" });
 });
 
-test("rolling daily cap blocks further orders once the agent budget is consumed", async () => {
+test("historical execution totals do not block an otherwise eligible order", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const executor = new StellarTradeExecutor({
     server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
-    maxTradeXlm: 0.1, dailyCapXlm: 0.5, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
   });
   const result = await executor.execute({
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
     referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0.5,
   }, wallet);
-  assert.deepEqual(result, { status: "blocked", reason: "DAILY_CAP" });
-  assert.equal(submitted.length, 0);
+  assert.equal(result.status, "submitted");
+  assert.equal(submitted.length, 1);
 });
 
 test("buy execution creates a bounded non-crossing RYLO bid", async () => {
@@ -112,19 +112,19 @@ test("sell execution requires holdings and places an ask above the best bid", as
   assert.ok(Number(submitted[0]?.operations[0]?.amount) <= 2);
 });
 
-test("daily commitment history blocks a buy request above the rolling cap", async () => {
+test("even large historical execution totals do not stop continuous order evaluation", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const executor = new StellarTradeExecutor({
     server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
-    maxTradeXlm: 0.1, dailyCapXlm: 0.5, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 3,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 3,
   });
   const result = await executor.execute({
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
     referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 999,
   }, wallet);
-  assert.deepEqual(result, { status: "blocked", reason: "DAILY_CAP" });
-  assert.equal(submitted.length, 0);
+  assert.equal(result.status, "submitted");
+  assert.equal(submitted.length, 1);
 });
 
 test("existing open offers do not block a new buy request", async () => {
