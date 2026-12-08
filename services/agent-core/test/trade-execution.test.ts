@@ -163,7 +163,8 @@ test("90 distinct cognitive profiles produce distinct high-precision BUY quotes"
     explorationTendency: ((index * 61) % 89) / 88, acquisitionDrive: ((index * 67) % 89) / 88,
     lossSensitivity: ((index * 71) % 89) / 88,
   }, wallet)));
-  assert.equal(results.filter((result) => result.status === "submitted").length, 90);
+  const submittedCount = results.filter((result) => result.status === "submitted").length;
+  assert.equal(submittedCount, 90, JSON.stringify(results.filter((result) => result.status !== "submitted")));
   const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
   assert.equal(new Set(prices).size, 90, "distinct persistent profiles should produce distinct quotes");
   assert.ok(prices.every((price) => price < 0.0000024 && price > 0.0000020));
