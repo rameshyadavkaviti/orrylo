@@ -39,6 +39,15 @@ function priceProfile(seed: CognitiveSeed | undefined, state: AgentState): NonNu
       + 0.30 * (seed?.inhibitors.opportunityCostConcern ?? 0.5)
       + 0.30 * (seed?.referencePoints.ownershipAttachment ?? 0.5)),
     scarcityExpectation: clamp01(state.learnedPriors.scarcityExpectation),
+    prudence: clamp01(seed?.values.prudence ?? 0.5),
+    novelty: clamp01(seed?.values.novelty ?? 0.5),
+    opportunityCostConcern: clamp01(seed?.inhibitors.opportunityCostConcern ?? 0.5),
+    ownershipAttachment: clamp01(seed?.referencePoints.ownershipAttachment ?? 0.5),
+    aspirationGapSensitivity: clamp01(seed?.referencePoints.aspirationGapSensitivity ?? 0.5),
+    regretSensitivity: clamp01(seed?.referencePoints.regretSensitivity ?? 0.5),
+    explorationTendency: clamp01(seed?.cognition.explorationTendency ?? 0.5),
+    acquisitionDrive: clamp01(seed?.motives.ryloAcquisitionDrive ?? 0.5),
+    lossSensitivity: clamp01(seed?.sensitivities.loss ?? 0.5),
   };
 }
 
