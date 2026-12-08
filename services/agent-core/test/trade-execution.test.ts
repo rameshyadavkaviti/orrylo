@@ -77,7 +77,7 @@ test("sell execution requires holdings and places an ask above the best bid", as
   assert.ok(Number(submitted[0]?.operations[0]?.amount) <= 2);
 });
 
-test("daily commitment history does not block a new buy request", async () => {
+test("daily commitment history blocks a buy request above the rolling cap", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const executor = new StellarTradeExecutor({
@@ -88,8 +88,8 @@ test("daily commitment history does not block a new buy request", async () => {
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
     referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 999,
   }, wallet);
-  assert.equal(result.status, "submitted");
-  assert.equal(submitted.length, 1);
+  assert.deepEqual(result, { status: "blocked", reason: "DAILY_CAP" });
+  assert.equal(submitted.length, 0);
 });
 
 test("existing open offers do not block a new buy request", async () => {
