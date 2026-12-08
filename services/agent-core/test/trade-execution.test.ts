@@ -106,7 +106,7 @@ test("micro-price BUY rounds up to the minimum viable notional without exceeding
 test("wallet identity produces distinct non-crossing BUY quote positions", async () => {
   const wallets = Array.from({ length: 12 }, () => Keypair.random());
   const prices: number[] = [];
-  for (const wallet of wallets) {
+  for (const [index, wallet] of wallets.entries()) {
     const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
     const executor = new StellarTradeExecutor({
       server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
@@ -115,7 +115,9 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
     const result = await executor.execute({
       action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
       referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
-      confidence: 0.8, urgency: 0.5, riskTolerance: 0.8, optimism: 0.8, patience: 0.2,
+      confidence: 0.45 + (index / 12) * 0.5, urgency: 0.5, riskTolerance: index / 12,
+      optimism: (index * 5 % 13) / 12, patience: (index * 7 % 13) / 12,
+      explorationTendency: (index * 11 % 13) / 12,
     }, wallet);
     assert.equal(result.status, "submitted");
     if (result.status === "submitted") {
