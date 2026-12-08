@@ -61,6 +61,28 @@ const number = (value: unknown): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+async function withReadTimeout<T>(
+  promise: Promise<T>,
+  operation: string,
+  timeoutMs = 12_000,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error(operation);
+          error.name = "HorizonReadTimeoutError";
+          reject(error);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export class StellarTradeExecutor {
   private readonly rylo: Asset;
   private readonly lastSweep = new Map<string, number>();
@@ -88,6 +110,7 @@ export class StellarTradeExecutor {
     minFreeXlm: number;
     maxBuyPriceXlm: number;
     maxOpenOffers: number;
+    requestTimeoutMs?: number;
     server?: TradeServer;
   }) {
     this.rylo = new Asset(options.ryloCode, options.ryloIssuer);
@@ -123,7 +146,7 @@ export class StellarTradeExecutor {
     if (signer.publicKey() !== publicKey) return { status: "blocked", removed: 0, reason: "SIGNER_MISMATCH" };
     if (now - (this.lastSweep.get(publicKey) ?? 0) < 120_000) return { status: "noop", removed: 0 };
     const server = this.server();
-    const book = await server.offers().forAccount(publicKey).limit(200).call();
+    const book = await withReadTimeout(server.offers().forAccount(publicKey).limit(200).call(), "HORIZON_OFFERS_TIMEOUT", this.options.requestTimeoutMs);
     const offers = this.relevantOffers(book.records);
     // Preserve every legitimate standing order while this wallet is at or below its
     // configured cap, even if the order is old. Only cancel surplus RYLO/XLM orders.
@@ -171,7 +194,10 @@ export class StellarTradeExecutor {
       this.lastSweep.set(publicKey, now);
       return { status: "noop", removed: 0 };
     }
-    const [account, baseFee] = await Promise.all([server.loadAccount(publicKey), server.fetchBaseFee()]);
+    const [account, baseFee] = await Promise.all([
+      withReadTimeout(server.loadAccount(publicKey), "HORIZON_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
+      withReadTimeout(server.fetchBaseFee(), "HORIZON_FEE_TIMEOUT", this.options.requestTimeoutMs),
+    ]);
     const fee = String(Math.max(Number(BASE_FEE), baseFee));
     const native = account.balances.find((item) => item.asset_type === "native");
     const reserve = 0.5 * (2 + number(account.subentry_count));
@@ -196,8 +222,8 @@ export class StellarTradeExecutor {
   async inspect(publicKey: string): Promise<{ nativeBalanceXlm: number; ryloBalance: number; hasRyloTrustline: boolean; openOffers: number }> {
     const server = this.server();
     const [account, offers] = await Promise.all([
-      server.loadAccount(publicKey),
-      server.offers().forAccount(publicKey).limit(200).call(),
+      withReadTimeout(server.loadAccount(publicKey), "HORIZON_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
+      withReadTimeout(server.offers().forAccount(publicKey).limit(200).call(), "HORIZON_OFFERS_TIMEOUT", this.options.requestTimeoutMs),
     ]);
     const native = account.balances.find((balance) => balance.asset_type === "native");
     const trustline = account.balances.find((balance) =>
@@ -218,8 +244,8 @@ export class StellarTradeExecutor {
     if (signer.publicKey() !== intent.publicKey) return { status: "blocked", reason: "SIGNER_MISMATCH" };
     const server = this.server();
     const [account, open] = await Promise.all([
-      server.loadAccount(intent.publicKey),
-      server.offers().forAccount(intent.publicKey).limit(200).call(),
+      withReadTimeout(server.loadAccount(intent.publicKey), "HORIZON_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
+      withReadTimeout(server.offers().forAccount(intent.publicKey).limit(200).call(), "HORIZON_OFFERS_TIMEOUT", this.options.requestTimeoutMs),
     ]);
     const currentOffers = this.relevantOffers(open.records);
     // If the account is at/over its RYLO/XLM offer limit, atomically retire
@@ -379,7 +405,7 @@ export class StellarTradeExecutor {
       }
       amountRylo = minimumEconomicAmount;
     }
-    const fee = String(Math.max(Number(BASE_FEE), await server.fetchBaseFee()));
+    const fee = String(Math.max(Number(BASE_FEE), await withReadTimeout(server.fetchBaseFee(), "HORIZON_FEE_TIMEOUT", this.options.requestTimeoutMs)));
     if (intent.action === "sell") {
       const feeXlm = Number(fee) / 10_000_000;
       const xlmAfterExistingLiabilitiesAndReserve = nativeBalance - nativeLiabilities - minimumReserve;
