@@ -16,7 +16,7 @@ type LoadedAccount = Account & {
 type BuiltTransaction = ReturnType<TransactionBuilder["build"]>;
 
 type OrderAsset = { asset_type: string; asset_code?: string; asset_issuer?: string };
-type AccountOffer = { id: string; selling: OrderAsset; buying: OrderAsset; price?: string; last_modified_time?: string };
+type AccountOffer = { id: string; selling: OrderAsset; buying: OrderAsset; amount?: string; price?: string; last_modified_time?: string };
 
 export interface ConfirmedMarketQuote {
   bestBidXlm: number;
@@ -221,15 +221,30 @@ export class StellarTradeExecutor {
       server.loadAccount(intent.publicKey),
       server.offers().forAccount(intent.publicKey).limit(200).call(),
     ]);
-    if (this.relevantOffers(open.records).length >= this.options.maxOpenOffers)
-      return { status: "blocked", reason: "OPEN_OFFER_CAP" };
+    const currentOffers = this.relevantOffers(open.records);
+    // If the account is at/over its RYLO/XLM offer limit, atomically retire
+    // its oldest pair-specific offer(s) and place the new decision in the same
+    // transaction. Never cancel unrelated asset pairs or another account's offers.
+    const replacementCount = Math.max(0, currentOffers.length - this.options.maxOpenOffers + 1);
+    const oldestOffers = [...currentOffers].sort((a, b) => {
+      const at = a.last_modified_time ? Date.parse(a.last_modified_time) : NaN;
+      const bt = b.last_modified_time ? Date.parse(b.last_modified_time) : NaN;
+      if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
+      const aid = BigInt(a.id), bid = BigInt(b.id);
+      return aid < bid ? -1 : aid > bid ? 1 : 0;
+    });
+    const replacedOffers = oldestOffers.slice(0, replacementCount);
+    const releasedXlm = replacedOffers.reduce((sum, offer) =>
+      sum + (offer.selling.asset_type === "native" ? number(offer.amount) : 0), 0);
+    const releasedRylo = replacedOffers.reduce((sum, offer) =>
+      sum + (offer.selling.asset_type !== "native" ? number(offer.amount) : 0), 0);
     const native = account.balances.find((balance) => balance.asset_type === "native");
     const trustline = account.balances.find((balance) =>
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
     const nativeBalance = number(native?.balance);
     const nativeLiabilities = number(native?.selling_liabilities);
     const minimumReserve = 0.5 * (2 + number(account.subentry_count));
-    const freeXlm = nativeBalance - nativeLiabilities - minimumReserve - this.options.minFreeXlm;
+    const freeXlm = nativeBalance - nativeLiabilities + releasedXlm - minimumReserve - this.options.minFreeXlm;
     // BUY orders sell/lock XLM; SELL orders sell/lock RYLO. The discretionary
     // XLM purchase buffer must never prevent a solvent RYLO seller from quoting.
     // A new SELL offer still needs an extra Stellar subentry reserve and fees.
@@ -314,7 +329,7 @@ export class StellarTradeExecutor {
       }
       operation = Operation.manageBuyOffer({ selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo), price: fixed7(priceXlm) });
     } else {
-      const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities);
+      const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo;
       if (!trustline || availableRylo < 0.0000001) return { status: "blocked", reason: "NO_RYLO" };
       // An agent can ask above its reference when conviction/prudence justify it,
       // or voluntarily accept less when liquidity needs are high. Never force a sale
@@ -341,10 +356,19 @@ export class StellarTradeExecutor {
         return { status: "blocked", reason: "FEE_RESERVE" };
       }
     }
-    const transaction = new TransactionBuilder(account, { fee, networkPassphrase: Networks.PUBLIC })
-      .addOperation(operation)
-      .setTimeout(60)
-      .build();
+    let builder = new TransactionBuilder(account, { fee, networkPassphrase: Networks.PUBLIC });
+    for (const offer of replacedOffers) {
+      const selling = offer.selling.asset_type === "native" ? Asset.native() : this.rylo;
+      const buying = offer.buying.asset_type === "native" ? Asset.native() : this.rylo;
+      builder = builder.addOperation(Operation.manageSellOffer({
+        selling,
+        buying,
+        amount: "0",
+        price: offer.price && Number(offer.price) > 0 ? offer.price : "1",
+        offerId: offer.id,
+      }));
+    }
+    const transaction = builder.addOperation(operation).setTimeout(60).build();
     transaction.sign(signer);
     const submitted = await server.submitTransaction(transaction);
     return {
