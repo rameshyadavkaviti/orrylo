@@ -241,7 +241,6 @@ export class DecisionRunner {
           try {
           const signer = this.options.signerForPublicKey?.(agent.publicKey);
           if (!signer || !this.options.executeTrade) throw new Error("TRADE_SIGNER_NOT_FOUND");
-          const dailyCommittedXlm = await this.options.repository.executionCommittedXlm24h(agent.id);
           const execution = await this.options.executeTrade({
             action: receipt.actionTendency,
             publicKey: agent.publicKey,
@@ -256,7 +255,6 @@ export class DecisionRunner {
             marketPriceChange: snapshot.context.priceChange,
             confidence: agent.cognitiveSummary.confidence,
             urgency: agent.cognitiveSummary.urgency,
-            dailyCommittedXlm,
           }, signer);
           if (execution.status === "submitted") {
             submitted += 1;
