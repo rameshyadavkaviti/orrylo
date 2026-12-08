@@ -82,7 +82,7 @@ test("individual pricing preferences originate in each persistent agent profile"
 });
 
 
-test("disabled BUY-offer execution preserves cognitive BUY decisions and SELL submissions", async () => {
+test("enabled BUY and SELL decisions both reach bounded offer execution", async () => {
   let nextAction = 0;
   const actions = ["buy", "sell"] as const;
   class ControlledDecisionRepository extends InMemoryAgentRepository {
@@ -118,6 +118,6 @@ test("disabled BUY-offer execution preserves cognitive BUY decisions and SELL su
   }).run();
   assert.equal(result.decided, 2);
   assert.equal(result.failed, 0);
-  assert.deepEqual(executed, ["sell"]);
+  assert.deepEqual(executed, ["buy", "sell"]);
   assert.equal((await repository.metrics()).episodes, 2);
 });
