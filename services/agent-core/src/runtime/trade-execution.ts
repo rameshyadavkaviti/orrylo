@@ -436,11 +436,11 @@ export class StellarTradeExecutor {
       // An agent can ask above its reference when conviction/prudence justify it,
       // or voluntarily accept less when liquidity needs are high. Never force a sale
       // below a presumed acquisition cost (which is unknown until fills reconcile).
-      const subjective = valuationAnchor * (0.84 + 0.18 * patience
+      const subjective = valuationAnchor * (0.78 + 0.18 * patience
         + 0.14 * prudence + 0.10 * ownershipAttachment + 0.10 * regretSensitivity
         + 0.08 * lossSensitivity + 0.08 * opportunityCostConcern + 0.06 * optimism
         + 0.06 * (1 - riskTolerance) + 0.08 * (scarcityExpectation - 0.5)
-        - 0.10 * urgency - 0.04 * confidence + 0.05 * aspirationGapSensitivity);
+        - 0.20 * urgency - 0.04 * confidence + 0.05 * aspirationGapSensitivity);
       const marketMid = intent.bestBidXlm !== null && intent.bestAskXlm !== null &&
         intent.bestBidXlm > 0 && intent.bestAskXlm > intent.bestBidXlm
         ? (intent.bestBidXlm + intent.bestAskXlm) / 2 : null;
