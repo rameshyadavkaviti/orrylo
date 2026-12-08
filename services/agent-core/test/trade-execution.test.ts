@@ -638,6 +638,32 @@ test("BUY sizing reserves the new Stellar offer subentry before submitting", asy
   assert.equal(submitted.length, 0);
 });
 
+test("BUY reserve calculation includes Stellar-sponsored subentries", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const fixture = server(wallet, submitted);
+  const sponsored = {
+    ...fixture,
+    loadAccount: async () => {
+      const account = await fixture.loadAccount();
+      account.balances[0]!.balance = "4.5000000";
+      return Object.assign(account, { num_sponsoring: 2, num_sponsored: 0 });
+    },
+  };
+  const executor = new StellarTradeExecutor({
+    server: sponsored, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.5, minOrderXlm: 0, minFreeXlm: 2,
+    maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const result = await executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestBidXlm: 0.09, bestAskXlm: 0.1,
+    referencePriceXlm: 0.1, confidence: 0.9, urgency: 0.8,
+    riskTolerance: 0.9, optimism: 0.9, patience: 0.1,
+  }, wallet);
+  assert.deepEqual(result, { status: "blocked", reason: "FREE_RESERVE" });
+  assert.equal(submitted.length, 0);
+});
+
 test("sell execution uses RYLO holdings even if discretionary free XLM is below 2", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
