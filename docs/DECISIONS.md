@@ -65,3 +65,6 @@ This record documents the supplied execution result; it is not an independent ve
 
 
 | 2026-12-08 | ACCEPTED — PUBLIC WEBSITE REDESIGN | Replace the dark ORRYLO project landing page with a mobile-first editorial publication inspired by classic newspapers and modern digital magazines. Homepage is a news/article index with featured story, latest coverage, categories, search, date filters and article pages. ORRYLO Agent Core and Stellar asset records remain separate; no wallet/trading UI is introduced. Editorial seed copy is preview-only and must not be presented as verified current reporting. |
+
+
+| 2026-12-08 | ACCEPTED — RYLO BRAND PALETTE | Align the editorial website visual system with the RYLO mark: near-black backgrounds, charcoal/plum surfaces, rose-pink and magenta accents, soft pink highlights, and restrained glow/gradient details. Retain the newspaper-inspired editorial typography and layout; replace the prior teal-and-cream palette. |
