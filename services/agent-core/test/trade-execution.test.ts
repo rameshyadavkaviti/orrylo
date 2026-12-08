@@ -28,6 +28,22 @@ function server(
   };
 }
 
+test("portfolio inspection bounds stalled Horizon account reads", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const fixture = server(wallet, submitted);
+  const stalled = {
+    ...fixture,
+    loadAccount: async () => new Promise<never>(() => undefined),
+  };
+  const executor = new StellarTradeExecutor({
+    server: stalled, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, dailyCapXlm: 0.5, minFreeXlm: 2,
+    maxBuyPriceXlm: 0.1, maxOpenOffers: 8, requestTimeoutMs: 5,
+  });
+  await assert.rejects(executor.inspect(wallet.publicKey()), { name: "HorizonReadTimeoutError" });
+});
+
 test("rolling daily cap blocks further orders once the agent budget is consumed", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
