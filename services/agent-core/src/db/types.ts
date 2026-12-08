@@ -23,6 +23,15 @@ export interface AgentProjection {
     optimism?: number;
     patience?: number;
     scarcityExpectation?: number;
+    prudence?: number;
+    novelty?: number;
+    opportunityCostConcern?: number;
+    ownershipAttachment?: number;
+    aspirationGapSensitivity?: number;
+    regretSensitivity?: number;
+    explorationTendency?: number;
+    acquisitionDrive?: number;
+    lossSensitivity?: number;
   };
   cognitiveSummary: {
     affect: number;
