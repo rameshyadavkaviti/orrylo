@@ -128,7 +128,7 @@ export class StellarTradeExecutor {
   private reserveDistinctQuote(input: {
     publicKey: string; side: QuoteSide; targetXlm: number; minimumXlm: number; maximumXlm: number;
     bestBidXlm: number | null; bestAskXlm: number | null;
-  }): { priceXlm: number; rational: RationalPrice; reservationId: string } {
+  }): { priceXlm: number; rational: RationalPrice; reservationId: string } | null {
     const now = Date.now();
     const marketKey = `${input.bestBidXlm ?? "none"}|${input.bestAskXlm ?? "none"}`;
     const reservations = (this.quoteReservations.get(marketKey) ?? []).filter((item) => item.expiresAt > now);
@@ -148,6 +148,7 @@ export class StellarTradeExecutor {
         .reduce((value, item) => Math.max(value, item.priceXlm), 0);
       if (highestBuy > 0) minimum = Math.max(minimum, highestBuy + separation);
     }
+    if (minimum > maximum || maximum <= 0) return null;
     const occupied = reservations.filter((item) => item.side === input.side);
     const direction = stableUnit(input.publicKey) >= 0.5 ? 1 : -1;
     let chosen: RationalPrice | undefined;
@@ -462,6 +463,7 @@ export class StellarTradeExecutor {
         maximumXlm: Math.min(this.options.maxBuyPriceXlm, marketMakersLimit),
         bestBidXlm: intent.bestBidXlm, bestAskXlm: intent.bestAskXlm,
       });
+      if (!quote) return { status: "blocked", reason: "INVALID_PRICE" };
       priceXlm = quote.priceXlm;
       priceRational = quote.rational;
       quoteReservationId = quote.reservationId;
@@ -500,6 +502,7 @@ export class StellarTradeExecutor {
         maximumXlm: preferredPrice * 1.03,
         bestBidXlm: intent.bestBidXlm, bestAskXlm: intent.bestAskXlm,
       });
+      if (!quote) return { status: "blocked", reason: "INVALID_PRICE" };
       priceXlm = quote.priceXlm;
       amountRylo = Math.min(availableRylo, Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000);
       if (amountRylo * priceXlm < minimum) return { status: "blocked", reason: "MIN_ORDER_NOTIONAL" };
