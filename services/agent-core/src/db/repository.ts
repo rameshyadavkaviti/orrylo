@@ -106,9 +106,12 @@ export class InMemoryAgentRepository implements AgentRepository {
   async enroll(input: EnrollInput): Promise<AgentProjection> {
     const byPublic = [...this.agents.values()].find((agent) => agent.publicKey === input.publicKey);
     const byAlias = [...this.agents.values()].find((agent) => agent.alias === input.alias);
-    if (byAlias && byAlias.publicKey !== input.publicKey) throw new RepositoryConflict("ALIAS_CONFLICT");
+    if (byAlias && byAlias.publicKey !== input.publicKey) {
+      byAlias.alias = `__RETIRED__${byAlias.id}`;
+      byAlias.configured = false;
+      byAlias.updatedAt = new Date().toISOString();
+    }
     if (byPublic) {
-      if (byAlias && byAlias.id !== byPublic.id) throw new RepositoryConflict("ALIAS_CONFLICT");
       byPublic.alias = input.alias;
       byPublic.configured = true;
       byPublic.updatedAt = new Date().toISOString();
@@ -240,7 +243,12 @@ export class PostgresAgentRepository implements AgentRepository {
       const publicResult = await client.query<AgentRow>("SELECT a.*, s.state, s.revision FROM agents a JOIN agent_states s ON s.agent_id=a.id WHERE public_key=$1 FOR UPDATE", [input.publicKey]);
       const aliasResult = await client.query<{ id: string; public_key: string }>("SELECT id, public_key FROM agents WHERE alias=$1", [input.alias]);
       const existing = publicResult.rows[0];
-      if (aliasResult.rows[0] && aliasResult.rows[0].public_key !== input.publicKey) throw new RepositoryConflict("ALIAS_CONFLICT");
+      const aliasOwner = aliasResult.rows[0];
+      if (aliasOwner && aliasOwner.public_key !== input.publicKey) {
+        const retiredAlias = `__RETIRED__${aliasOwner.id}`;
+        await client.query("UPDATE agents SET alias=$1, configured=FALSE, updated_at=now() WHERE id=$2", [retiredAlias, aliasOwner.id]);
+        await client.query("INSERT INTO audit_events(agent_id,code,details) VALUES($1,'AGENT_ALIAS_RETIRED',$2)", [aliasOwner.id, { previousAlias: input.alias, reason: "new_wallet_claimed_alias" }]);
+      }
       if (existing) {
         const updated = await client.query<AgentRow>("UPDATE agents SET alias=$1, configured=TRUE, updated_at=now() WHERE id=$2 RETURNING *", [input.alias, existing.id]);
         await client.query("INSERT INTO audit_events(agent_id,code,details) VALUES($1,'ENROLLMENT_RECONCILED',$2)", [existing.id, { alias: input.alias }]);
