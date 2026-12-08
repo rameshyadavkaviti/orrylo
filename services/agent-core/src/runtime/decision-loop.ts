@@ -208,7 +208,6 @@ export class DecisionRunner {
             this.options.logger.error({
               event: "portfolio_inspection_unavailable",
               agentId: agent.id,
-              action: intent.action,
               error: error instanceof Error ? error.name : "UnknownError",
             });
           }
@@ -310,7 +309,7 @@ export class DecisionRunner {
           }
           } catch (error) {
             const message = error instanceof Error
-              ? error.message.replace(/\\b[SG][A-Z2-7]{55}\\b/g, "[REDACTED_KEY]").slice(0, 180)
+              ? error.message.replace(/\b[SG][A-Z2-7]{55}\b/g, "[REDACTED_KEY]").slice(0, 180)
               : "UnknownError";
             const response = error && typeof error === "object"
               ? (error as { response?: { status?: number; data?: { extras?: { result_codes?: { transaction?: string; operations?: string[] } } } } }).response
@@ -319,6 +318,7 @@ export class DecisionRunner {
             this.options.logger.error({
               event: "trade_execution_failed",
               agentId: agent.id,
+              action: receipt.actionTendency,
               error: error instanceof Error ? error.name : "UnknownError",
               httpStatus: response?.status,
               transactionCode: resultCodes?.transaction,
