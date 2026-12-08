@@ -18,6 +18,29 @@ type BuiltTransaction = ReturnType<TransactionBuilder["build"]>;
 type OrderAsset = { asset_type: string; asset_code?: string; asset_issuer?: string };
 type AccountOffer = { id: string; selling: OrderAsset; buying: OrderAsset; amount?: string; price?: string; last_modified_time?: string };
 
+type QuoteSide = "buy" | "sell";
+type QuoteReservation = { id: string; side: QuoteSide; priceXlm: number; expiresAt: number };
+type RationalPrice = { n: number; d: number };
+
+const MAX_PRICE_COMPONENT = 2_147_483_647;
+const gcd = (a: number, b: number): number => {
+  let x = Math.abs(a), y = Math.abs(b);
+  while (y !== 0) [x, y] = [y, x % y];
+  return x || 1;
+};
+
+// Stellar stores offer prices as signed-32-bit rational numbers. Keeping the
+// rational representation avoids the old seven-decimal quote collapse at
+// micro-XLM prices while staying inside protocol limits.
+function rationalPrice(value: number): RationalPrice {
+  if (!Number.isFinite(value) || value <= 0) throw new Error("INVALID_PRICE");
+  const denominator = Math.min(2_000_000_000, Math.floor(MAX_PRICE_COMPONENT / value));
+  const numerator = Math.round(value * denominator);
+  if (denominator < 1 || numerator < 1 || numerator > MAX_PRICE_COMPONENT) throw new Error("INVALID_PRICE");
+  const divisor = gcd(numerator, denominator);
+  return { n: numerator / divisor, d: denominator / divisor };
+}
+
 export interface ConfirmedMarketQuote {
   bestBidXlm: number;
   bestAskXlm: number;
@@ -99,6 +122,71 @@ export class StellarTradeExecutor {
   private readonly rylo: Asset;
   private readonly lastSweep = new Map<string, number>();
   private readonly accountLocks = new Map<string, Promise<void>>();
+  private readonly quoteReservations = new Map<string, QuoteReservation[]>();
+  private quoteReservationSequence = 0;
+
+  private reserveDistinctQuote(input: {
+    publicKey: string; side: QuoteSide; targetXlm: number; minimumXlm: number; maximumXlm: number;
+    bestBidXlm: number | null; bestAskXlm: number | null;
+  }): { priceXlm: number; rational: RationalPrice; reservationId: string } {
+    const now = Date.now();
+    const marketKey = `${input.bestBidXlm ?? "none"}|${input.bestAskXlm ?? "none"}`;
+    const reservations = (this.quoteReservations.get(marketKey) ?? []).filter((item) => item.expiresAt > now);
+    const mid = input.bestBidXlm !== null && input.bestAskXlm !== null
+      ? (input.bestBidXlm + input.bestAskXlm) / 2
+      : input.bestAskXlm ?? input.bestBidXlm ?? input.targetXlm;
+    const spacing = Math.max(1e-12, mid * 0.0002);
+    const separation = Math.max(1e-12, mid * 0.00005);
+    let minimum = input.minimumXlm;
+    let maximum = input.maximumXlm;
+    if (input.side === "buy") {
+      const lowestSell = reservations.filter((item) => item.side === "sell")
+        .reduce((value, item) => Math.min(value, item.priceXlm), Number.POSITIVE_INFINITY);
+      if (Number.isFinite(lowestSell)) maximum = Math.min(maximum, lowestSell - separation);
+    } else {
+      const highestBuy = reservations.filter((item) => item.side === "buy")
+        .reduce((value, item) => Math.max(value, item.priceXlm), 0);
+      if (highestBuy > 0) minimum = Math.max(minimum, highestBuy + separation);
+    }
+    const occupied = reservations.filter((item) => item.side === input.side);
+    const direction = stableUnit(input.publicKey) >= 0.5 ? 1 : -1;
+    let chosen: RationalPrice | undefined;
+    let chosenValue = input.targetXlm;
+    // Search near the agent's own valuation first. A collision shifts the quote
+    // by a small market-relative step; it never suppresses the decision/order.
+    for (let index = 0; index <= 320; index += 1) {
+      const offset = index === 0 ? 0 : Math.ceil(index / 2) * (index % 2 === 1 ? direction : -direction);
+      const candidate = input.targetXlm + offset * spacing;
+      if (candidate < minimum || candidate > maximum) continue;
+      let rational: RationalPrice;
+      try { rational = rationalPrice(candidate); } catch { continue; }
+      const exact = rational.n / rational.d;
+      if (occupied.some((item) => Math.abs(item.priceXlm - exact) < separation * 0.5)) continue;
+      chosen = rational;
+      chosenValue = exact;
+      break;
+    }
+    // Price diversity is best-effort. If the spread is exhausted, retain the
+    // agent's valid quote rather than blocking its recorded decision or order.
+    if (!chosen) chosen = rationalPrice(Math.min(maximum, Math.max(minimum, input.targetXlm)));
+    chosenValue = chosen.n / chosen.d;
+    const reservationId = `${input.publicKey}:${++this.quoteReservationSequence}`;
+    reservations.push({ id: reservationId, side: input.side, priceXlm: chosenValue, expiresAt: now + 20_000 });
+    this.quoteReservations.set(marketKey, reservations);
+    return { priceXlm: chosenValue, rational: chosen, reservationId };
+  }
+
+  private confirmQuoteSubmitted(reservationId: string): void {
+    const expiresAt = Date.now() + 15 * 60_000;
+    for (const [key, reservations] of this.quoteReservations) {
+      const reservation = reservations.find((item) => item.id === reservationId);
+      if (reservation) {
+        reservation.expiresAt = expiresAt;
+        this.quoteReservations.set(key, reservations);
+        return;
+      }
+    }
+  }
 
   private async exclusive<T>(publicKey: string, work: () => Promise<T>): Promise<T> {
     const previous = this.accountLocks.get(publicKey) ?? Promise.resolve();
@@ -364,12 +452,15 @@ export class StellarTradeExecutor {
         const safetyGap = Math.max(0.0000001, ask * 0.00025);
         return Math.min(withinSpread, ask - safetyGap);
       })();
-      priceXlm = Math.min(subjective, this.options.maxBuyPriceXlm, marketMakersLimit);
-      if (!Number.isFinite(priceXlm) || priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
-      // Round the offer price first: the submitted notional must be >= minimum
-      // even after the Stellar 7-decimal amount and price conversions.
-      priceXlm = Number(fixed7(priceXlm));
-      if (priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      const preferredPrice = Math.min(subjective, this.options.maxBuyPriceXlm, marketMakersLimit);
+      if (!Number.isFinite(preferredPrice) || preferredPrice <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      const quote = this.reserveDistinctQuote({
+        publicKey: intent.publicKey, side: "buy", targetXlm: preferredPrice,
+        minimumXlm: Math.max(1e-12, preferredPrice * 0.97),
+        maximumXlm: Math.min(this.options.maxBuyPriceXlm, marketMakersLimit),
+        bestBidXlm: intent.bestBidXlm, bestAskXlm: intent.bestAskXlm,
+      });
+      priceXlm = quote.priceXlm;
       amountRylo = Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000;
       if (amountRylo * priceXlm < minimum) {
         const exactMin = Math.ceil((minimum / priceXlm) * 10_000_000) / 10_000_000;
@@ -380,7 +471,11 @@ export class StellarTradeExecutor {
       // and receive RYLO, so the ledger price is RYLO per XLM: reciprocal
       // of our internal XLM-per-RYLO valuation. Keep the internal field in
       // XLM/RYLO for risk checks and human-readable execution records.
-      operation = Operation.manageBuyOffer({ selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo), price: fixed7(1 / priceXlm) });
+      const price = rationalPrice(priceXlm);
+      operation = Operation.manageBuyOffer({
+        selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo),
+        price: { n: price.d, d: price.n },
+      });
     } else {
       const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo;
       if (!trustline || availableRylo < 0.0000001) return { status: "blocked", reason: "NO_RYLO" };
@@ -391,14 +486,25 @@ export class StellarTradeExecutor {
       const subjective = valuationAnchor * (0.91 + 0.20 * patience
         + 0.09 * (1 - riskTolerance) + 0.06 * optimism + 0.08 * trend
         - 0.06 * urgency - 0.04 * confidence + (agentQuoteStyle - 0.5) * 0.08);
-      const nonCrossing = intent.bestBidXlm === null ? intent.referencePriceXlm : intent.bestBidXlm + 0.0000001;
-      priceXlm = Math.max(subjective, nonCrossing);
-      if (!Number.isFinite(priceXlm) || priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
-      priceXlm = Number(fixed7(priceXlm));
-      if (priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      const nonCrossing = intent.bestBidXlm === null
+        ? intent.referencePriceXlm
+        : intent.bestBidXlm + Math.max(1e-12, intent.bestBidXlm * 0.00005);
+      const preferredPrice = Math.max(subjective, nonCrossing);
+      if (!Number.isFinite(preferredPrice) || preferredPrice <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      const quote = this.reserveDistinctQuote({
+        publicKey: intent.publicKey, side: "sell", targetXlm: preferredPrice,
+        minimumXlm: Math.max(nonCrossing, preferredPrice * 0.97),
+        maximumXlm: preferredPrice * 1.03,
+        bestBidXlm: intent.bestBidXlm, bestAskXlm: intent.bestAskXlm,
+      });
+      priceXlm = quote.priceXlm;
       amountRylo = Math.min(availableRylo, Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000);
       if (amountRylo * priceXlm < minimum) return { status: "blocked", reason: "MIN_ORDER_NOTIONAL" };
-      operation = Operation.manageSellOffer({ selling: this.rylo, buying: Asset.native(), amount: fixed7(amountRylo), price: fixed7(priceXlm) });
+      const price = rationalPrice(priceXlm);
+      operation = Operation.manageSellOffer({
+        selling: this.rylo, buying: Asset.native(), amount: fixed7(amountRylo),
+        price: { n: price.n, d: price.d },
+      });
     }
     if (amountRylo < 0.0000001) return { status: "blocked", reason: intent.action === "sell" ? "NO_RYLO" : "FREE_RESERVE" };
     // Stellar amounts have seven decimal places. Flooring can leave a quote
@@ -427,11 +533,17 @@ export class StellarTradeExecutor {
     const transaction = builder.addOperation(operation).setTimeout(60).build();
     transaction.sign(signer);
     const submitted = await server.submitTransaction(transaction);
+    // Keep successful quote reservations through the expected next market refresh
+    // so concurrent agents do not immediately recreate the same price.
+    for (const [key, reservations] of this.quoteReservations) {
+      const pending = reservations.find((item) => item.publicKey === intent.publicKey);
+      if (pending) this.confirmQuoteSubmitted(pending.id);
+    }
     return {
       status: "submitted",
       hash: submitted.hash,
       action: intent.action,
-      priceXlm: Number(fixed7(priceXlm)),
+      priceXlm: Number(priceXlm.toPrecision(14)),
       amountRylo: Number(fixed7(amountRylo)),
       maxXlm: Number(fixed7(priceXlm * amountRylo)),
     };
