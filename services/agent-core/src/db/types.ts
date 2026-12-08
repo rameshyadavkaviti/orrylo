@@ -23,6 +23,8 @@ export interface AgentProjection {
     optimism?: number;
     patience?: number;
     scarcityExpectation?: number;
+    autonomy?: number;
+    fairness?: number;
     prudence?: number;
     novelty?: number;
     opportunityCostConcern?: number;
