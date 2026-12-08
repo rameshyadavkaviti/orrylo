@@ -50,6 +50,24 @@ const finite = (value: string | undefined): number | undefined => {
 };
 const depth = (entries: OrderBookEntry[]): number => entries.reduce((sum, entry) => sum + (finite(entry.amount) ?? 0), 0);
 
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, operation: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const error = new Error(operation);
+          error.name = "OperationTimeoutError";
+          reject(error);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export function marketContextFromOrderBook(
   orderBook: HorizonOrderBook,
   referencePriceXlm: number,
@@ -138,6 +156,7 @@ export class DecisionRunner {
     maintainOffers?: (publicKey: string, signer: Keypair) => Promise<{ status: "noop" | "submitted" | "blocked"; removed: number; reason?: string }>;
     executionEnabled?: boolean;
     referencePriceXlm?: number;
+    portfolioInspectionTimeoutMs?: number;
   }) {}
 
   async run(): Promise<{ decided: number; failed: number; actions: Record<string, number>; submitted: number; blocked: number }> {
@@ -169,7 +188,24 @@ export class DecisionRunner {
             }
           }
         }
-        const portfolio = this.options.inspectPortfolio ? await this.options.inspectPortfolio(agent.publicKey) : undefined;
+        let portfolio: { nativeBalanceXlm: number; ryloBalance: number; hasRyloTrustline: boolean; openOffers: number } | undefined;
+        if (this.options.inspectPortfolio) {
+          try {
+            portfolio = await withTimeout(
+              this.options.inspectPortfolio(agent.publicKey),
+              this.options.portfolioInspectionTimeoutMs ?? 12_000,
+              "PORTFOLIO_INSPECTION_TIMEOUT",
+            );
+          } catch (error) {
+            // Portfolio data enriches appraisal but is not a prerequisite for a
+            // cognitive episode. A stalled Horizon read must not wedge the loop.
+            this.options.logger.error({
+              event: "portfolio_inspection_unavailable",
+              agentId: agent.id,
+              error: error instanceof Error ? error.name : "UnknownError",
+            });
+          }
+        }
         const episode: AgentEvent = {
           eventId: `market:${snapshot.observedAt}:${agent.id}`,
           type: "market_observation",
