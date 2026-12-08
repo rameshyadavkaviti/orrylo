@@ -151,18 +151,21 @@ test("90 distinct cognitive profiles produce distinct high-precision BUY quotes"
     server: mockServer, ryloCode: "RYLO", ryloIssuer: issuer,
     maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
   });
-  const results = await Promise.all(wallets.map((wallet, index) => executor.execute({
-    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
-    referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
-    confidence: 0.45 + (index % 10) * 0.05, urgency: 0.2 + (index % 7) * 0.1,
-    riskTolerance: ((index * 37) % 89) / 88, optimism: ((index * 19) % 89) / 88,
-    patience: ((index * 23) % 89) / 88, scarcityExpectation: ((index * 31) % 89) / 88,
-    prudence: ((index * 29) % 89) / 88, novelty: ((index * 41) % 89) / 88,
-    opportunityCostConcern: ((index * 43) % 89) / 88, ownershipAttachment: ((index * 47) % 89) / 88,
-    aspirationGapSensitivity: ((index * 53) % 89) / 88, regretSensitivity: ((index * 59) % 89) / 88,
-    explorationTendency: ((index * 61) % 89) / 88, acquisitionDrive: ((index * 67) % 89) / 88,
-    lossSensitivity: ((index * 71) % 89) / 88,
-  }, wallet)));
+  const results = [];
+  for (const [index, wallet] of wallets.entries()) {
+    results.push(await executor.execute({
+      action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
+      referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
+      confidence: 0.45 + (index % 10) * 0.05, urgency: 0.2 + (index % 7) * 0.1,
+      riskTolerance: ((index * 37) % 89) / 88, optimism: ((index * 19) % 89) / 88,
+      patience: ((index * 23) % 89) / 88, scarcityExpectation: ((index * 31) % 89) / 88,
+      prudence: ((index * 29) % 89) / 88, novelty: ((index * 41) % 89) / 88,
+      opportunityCostConcern: ((index * 43) % 89) / 88, ownershipAttachment: ((index * 47) % 89) / 88,
+      aspirationGapSensitivity: ((index * 53) % 89) / 88, regretSensitivity: ((index * 59) % 89) / 88,
+      explorationTendency: ((index * 61) % 89) / 88, acquisitionDrive: ((index * 67) % 89) / 88,
+      lossSensitivity: ((index * 71) % 89) / 88,
+    }, wallet));
+  }
   const submittedCount = results.filter((result) => result.status === "submitted").length;
   assert.equal(submittedCount, 90, JSON.stringify(results.filter((result) => result.status !== "submitted")));
   const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
