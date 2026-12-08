@@ -311,10 +311,17 @@ export class DecisionRunner {
             const message = error instanceof Error
               ? error.message.replace(/\\b[SG][A-Z2-7]{55}\\b/g, "[REDACTED_KEY]").slice(0, 180)
               : "UnknownError";
+            const response = error && typeof error === "object"
+              ? (error as { response?: { status?: number; data?: { extras?: { result_codes?: { transaction?: string; operations?: string[] } } } } }).response
+              : undefined;
+            const resultCodes = response?.data?.extras?.result_codes;
             this.options.logger.error({
               event: "trade_execution_failed",
               agentId: agent.id,
               error: error instanceof Error ? error.name : "UnknownError",
+              httpStatus: response?.status,
+              transactionCode: resultCodes?.transaction,
+              operationCodes: resultCodes?.operations,
               detail: message,
             });
           }
