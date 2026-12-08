@@ -351,9 +351,10 @@ export class StellarTradeExecutor {
       // This avoids bunching every bullish agent exactly one price tick below the ask.
       // A bullish agent may quote ABOVE the current best bid, but never cross an ask:
       // controlled Stellar accounts must not match each other's orders.
-      const pursuit = Math.min(0.95, Math.max(0.04, 0.08 + 0.49 * optimism
-        + 0.23 * riskTolerance + 0.13 * confidence + 0.10 * urgency
-        - 0.18 * patience + 0.10 * trend));
+      const agentQuoteStyle = stableUnit(publicKey);
+      const pursuit = Math.min(0.95, Math.max(0.04, 0.08 + 0.43 * optimism
+        + 0.20 * riskTolerance + 0.11 * confidence + 0.09 * urgency
+        - 0.16 * patience + 0.08 * trend + (agentQuoteStyle - 0.5) * 0.18));
       const ask = intent.bestAskXlm;
       const bid = intent.bestBidXlm;
       if (ask !== null && ask <= 0.0000002) return { status: "blocked", reason: "INVALID_PRICE" };
@@ -375,16 +376,21 @@ export class StellarTradeExecutor {
         if (exactMin * priceXlm > budget + 0.00000000001) return { status: "blocked", reason: "MIN_ORDER_NOTIONAL" };
         amountRylo = exactMin;
       }
-      operation = Operation.manageBuyOffer({ selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo), price: fixed7(priceXlm) });
+      // Stellar offer price is BUYING / SELLING. For a BUY we sell XLM
+      // and receive RYLO, so the ledger price is RYLO per XLM: reciprocal
+      // of our internal XLM-per-RYLO valuation. Keep the internal field in
+      // XLM/RYLO for risk checks and human-readable execution records.
+      operation = Operation.manageBuyOffer({ selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo), price: fixed7(1 / priceXlm) });
     } else {
       const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo;
       if (!trustline || availableRylo < 0.0000001) return { status: "blocked", reason: "NO_RYLO" };
       // An agent can ask above its reference when conviction/prudence justify it,
       // or voluntarily accept less when liquidity needs are high. Never force a sale
       // below a presumed acquisition cost (which is unknown until fills reconcile).
+      const agentQuoteStyle = stableUnit(publicKey);
       const subjective = valuationAnchor * (0.91 + 0.20 * patience
         + 0.09 * (1 - riskTolerance) + 0.06 * optimism + 0.08 * trend
-        - 0.06 * urgency - 0.04 * confidence);
+        - 0.06 * urgency - 0.04 * confidence + (agentQuoteStyle - 0.5) * 0.08);
       const nonCrossing = intent.bestBidXlm === null ? intent.referencePriceXlm : intent.bestBidXlm + 0.0000001;
       priceXlm = Math.max(subjective, nonCrossing);
       if (!Number.isFinite(priceXlm) || priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
