@@ -155,7 +155,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     identityKeyVersion: integer(env, "ORRYLO_IDENTITY_KEY_VERSION", 1, 1, 2_147_483_647),
     internalApiKey: key(env, "ORRYLO_INTERNAL_API_KEY", 32)!,
     internalApiKeyPrevious: key(env, "ORRYLO_INTERNAL_API_KEY_PREVIOUS", 32, true),
-    agentEnvPrefix: env.ORRYLO_AGENT_ENV_PREFIX ?? "ORRYLO_AGENT_",
+    agentEnvPrefix: env.ORRYLO_AGENT_ENV_PREFIX ?? "AGENT_",
     executionEnabled,
     executionMaxTradeXlm,
     executionMinOrderXlm,
