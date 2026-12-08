@@ -169,8 +169,14 @@ export class DecisionRunner {
     let blocked = 0;
     let cleaned = 0;
     const blockReasons: Record<string, number> = {};
-    for (const agent of agents) {
-      try {
+    // Process a small bounded batch concurrently. A sequential 12-second
+    // portfolio timeout multiplied by 90 agents would exceed the five-minute
+    // decision cadence and cause entire cycles to be skipped.
+    const pending = [...agents];
+    const worker = async () => {
+      while (pending.length > 0) {
+        const agent = pending.shift()!;
+        try {
         // Offer maintenance must not stop the cognitive loop if Horizon or signing fails.
         if (this.options.executionEnabled && this.options.maintainOffers) {
           const agentSigner = this.options.signerForPublicKey?.(agent.publicKey);
@@ -294,11 +300,14 @@ export class DecisionRunner {
             this.options.logger.error({ event: "trade_execution_failed", agentId: agent.id, error: error instanceof Error ? error.name : "UnknownError" });
           }
         }
-      } catch (error) {
-        failed += 1;
-        this.options.logger.error({ event: "agent_decision_failed", agentId: agent.id, error: error instanceof Error ? error.name : "UnknownError", code: error instanceof RepositoryConflict ? error.code : undefined });
+        } catch (error) {
+          failed += 1;
+          this.options.logger.error({ event: "agent_decision_failed", agentId: agent.id, error: error instanceof Error ? error.name : "UnknownError", code: error instanceof RepositoryConflict ? error.code : undefined });
+        }
       }
-    }
+    };
+    const concurrency = Math.min(5, agents.length);
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
     this.options.logger.info({
       event: "decision_cycle_completed",
       observedAt: snapshot.observedAt,
