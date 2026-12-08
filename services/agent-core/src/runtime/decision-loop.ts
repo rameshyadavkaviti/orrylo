@@ -29,7 +29,6 @@ export interface MarketContext extends Record<string, unknown> {
   socialReliability: number;
   bestBidXlm: number | null;
   bestAskXlm: number | null;
-  marketPriceXlm: number;
   askDepthRylo: number;
   bidDepthRylo: number;
 }
@@ -104,7 +103,6 @@ export function marketContextFromOrderBook(
     socialReliability: 0.5,
     bestBidXlm,
     bestAskXlm,
-    marketPriceXlm: midXlm,
     askDepthRylo,
     bidDepthRylo,
   };
