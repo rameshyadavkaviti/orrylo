@@ -66,6 +66,29 @@ test("rename preserves identity and removal marks the durable agent unconfigured
   assert.equal((await repository.get(wallet.publicKey()))?.configured, false);
 });
 
+test("new wallet claims a conflicting alias with a fresh independent identity", async () => {
+  const oldWallet = Keypair.random();
+  const newWallet = Keypair.random();
+  const repository = new InMemoryAgentRepository();
+  await repository.migrate();
+  await reconcileEnrollment(env("AGENT_028", oldWallet), config, repository);
+  const oldAgent = await repository.get(oldWallet.publicKey());
+
+  const result = await reconcileEnrollment(env("AGENT_028", newWallet), config, repository);
+  const newAgent = await repository.get(newWallet.publicKey());
+  const retiredOldAgent = (await repository.list()).find((agent) => agent.id === oldAgent?.id);
+
+  assert.equal(result.configured, 1);
+  assert.equal(result.invalid, 0);
+  assert.ok(newAgent);
+  assert.notEqual(newAgent.id, oldAgent?.id);
+  assert.equal(newAgent.alias, "AGENT_028");
+  assert.equal(newAgent.configured, true);
+  assert.equal(newAgent.revision, 0);
+  assert.equal(retiredOldAgent?.configured, false);
+  assert.match(retiredOldAgent?.alias ?? "", /^__RETIRED__/);
+});
+
 test("mixed valid and invalid candidates enroll valid wallets but fail readiness", async () => {
   const valid = Keypair.random();
   const invalidSecret = Keypair.random();
