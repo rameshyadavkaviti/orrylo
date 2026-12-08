@@ -7,8 +7,8 @@ import { discoverWallets, verifyWalletCandidate } from "../src/enrollment/wallet
 test("discovers and verifies valid wallet pairs", () => {
   const wallet = Keypair.random();
   const result = discoverWallets({
-    ORRYLO_AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
-    ORRYLO_AGENT_ALPHA_SECRET_KEY: wallet.secret(),
+    AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
+    AGENT_ALPHA_SECRET_KEY: wallet.secret(),
   });
   assert.deepEqual(result.issues, []);
   assert.deepEqual(result.wallets, [{ alias: "ALPHA", publicKey: wallet.publicKey() }]);
@@ -16,7 +16,7 @@ test("discovers and verifies valid wallet pairs", () => {
 
 test("derives a public key in memory for a secret-only wallet", () => {
   const wallet = Keypair.random();
-  const result = discoverWallets({ ORRYLO_AGENT_ALPHA_SECRET_KEY: wallet.secret() });
+  const result = discoverWallets({ AGENT_ALPHA_SECRET_KEY: wallet.secret() });
   assert.deepEqual(result.issues, []);
   assert.deepEqual(result.wallets, [{ alias: "ALPHA", publicKey: wallet.publicKey() }]);
   assert.equal(JSON.stringify(result).includes(wallet.secret()), false);
@@ -24,7 +24,7 @@ test("derives a public key in memory for a secret-only wallet", () => {
 
 test("reports a public-only wallet without exposing credential material", () => {
   const wallet = Keypair.random();
-  const result = discoverWallets({ ORRYLO_AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey() });
+  const result = discoverWallets({ AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey() });
   assert.equal(result.wallets.length, 0);
   assert.equal(result.issues[0]?.code, "MISSING_SECRET_KEY");
 });
@@ -32,8 +32,8 @@ test("reports a public-only wallet without exposing credential material", () => 
 test("rejects malformed aliases and malformed keys", () => {
   const wallet = Keypair.random();
   const malformedAlias = discoverWallets({
-    ORRYLO_AGENT_bad_PUBLIC_KEY: wallet.publicKey(),
-    ORRYLO_AGENT_bad_SECRET_KEY: wallet.secret(),
+    AGENT_bad_PUBLIC_KEY: wallet.publicKey(),
+    AGENT_bad_SECRET_KEY: wallet.secret(),
   });
   assert.equal(malformedAlias.issues[0]?.code, "MALFORMED_VARIABLE");
 
@@ -46,15 +46,15 @@ test("rejects a secret that does not derive the configured public key", () => {
   const first = Keypair.random();
   const second = Keypair.random();
   const result = discoverWallets({
-    ORRYLO_AGENT_ALPHA_PUBLIC_KEY: first.publicKey(),
-    ORRYLO_AGENT_ALPHA_SECRET_KEY: second.secret(),
+    AGENT_ALPHA_PUBLIC_KEY: first.publicKey(),
+    AGENT_ALPHA_SECRET_KEY: second.secret(),
   });
   assert.equal(result.issues[0]?.code, "KEYPAIR_MISMATCH");
   assert.equal(result.wallets.length, 0);
 });
 
 test("rejects a malformed secret-only wallet", () => {
-  const result = discoverWallets({ ORRYLO_AGENT_ALPHA_SECRET_KEY: "not-a-secret" });
+  const result = discoverWallets({ AGENT_ALPHA_SECRET_KEY: "not-a-secret" });
   assert.equal(result.wallets.length, 0);
   assert.equal(result.issues[0]?.code, "MALFORMED_KEYPAIR");
 });
@@ -62,10 +62,10 @@ test("rejects a malformed secret-only wallet", () => {
 test("rejects a public key configured under multiple aliases", () => {
   const wallet = Keypair.random();
   const result = discoverWallets({
-    ORRYLO_AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
-    ORRYLO_AGENT_ALPHA_SECRET_KEY: wallet.secret(),
-    ORRYLO_AGENT_BETA_PUBLIC_KEY: wallet.publicKey(),
-    ORRYLO_AGENT_BETA_SECRET_KEY: wallet.secret(),
+    AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
+    AGENT_ALPHA_SECRET_KEY: wallet.secret(),
+    AGENT_BETA_PUBLIC_KEY: wallet.publicKey(),
+    AGENT_BETA_SECRET_KEY: wallet.secret(),
   });
   assert.equal(result.wallets.length, 0);
   assert.equal(result.issues.filter((issue) => issue.code === "DUPLICATE_PUBLIC_KEY").length, 2);
@@ -76,12 +76,12 @@ test("never serializes wallet secrets in success or failure results", () => {
   const mismatch = Keypair.random();
   for (const env of [
     {
-      ORRYLO_AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
-      ORRYLO_AGENT_ALPHA_SECRET_KEY: wallet.secret(),
+      AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
+      AGENT_ALPHA_SECRET_KEY: wallet.secret(),
     },
     {
-      ORRYLO_AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
-      ORRYLO_AGENT_ALPHA_SECRET_KEY: mismatch.secret(),
+      AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
+      AGENT_ALPHA_SECRET_KEY: mismatch.secret(),
     },
   ]) {
     const serialized = JSON.stringify(discoverWallets(env));
@@ -93,9 +93,9 @@ test("never serializes wallet secrets in success or failure results", () => {
 test("ignores the prefix configuration variable instead of treating it as a wallet", () => {
   const wallet = Keypair.random();
   const result = discoverWallets({
-    ORRYLO_AGENT_ENV_PREFIX: "ORRYLO_AGENT_",
-    ORRYLO_AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
-    ORRYLO_AGENT_ALPHA_SECRET_KEY: wallet.secret(),
+    ORRYLO_AGENT_ENV_PREFIX: "AGENT_",
+    AGENT_ALPHA_PUBLIC_KEY: wallet.publicKey(),
+    AGENT_ALPHA_SECRET_KEY: wallet.secret(),
   });
   assert.deepEqual(result.issues, []);
   assert.equal(result.wallets.length, 1);
