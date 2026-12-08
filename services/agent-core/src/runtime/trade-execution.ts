@@ -316,7 +316,10 @@ export class StellarTradeExecutor {
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
     const nativeBalance = number(native?.balance);
     const nativeLiabilities = number(native?.selling_liabilities);
-    const minimumReserve = 0.5 * (2 + number(account.subentry_count));
+    const reserveAccount = account as typeof account & { num_sponsoring?: number; num_sponsored?: number };
+    const reserveEntries = Math.max(2, 2 + number(account.subentry_count)
+      + number(reserveAccount.num_sponsoring) - number(reserveAccount.num_sponsored));
+    const minimumReserve = 0.5 * reserveEntries;
     // A new offer creates one additional subentry. Reserve its 0.5 XLM
     // and the base fee before allocating discretionary BUY capital.
     const newOfferReserveXlm = 0.5;
