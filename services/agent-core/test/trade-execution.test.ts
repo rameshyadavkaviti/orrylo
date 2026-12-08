@@ -171,7 +171,7 @@ test("same-cycle BUY and SELL quotes from controlled agents cannot cross each ot
     loadAccount: async (publicKey: string) => Object.assign(new Account(publicKey, "1"), {
       balances: [
         { asset_type: "native", balance: "300.0000000", selling_liabilities: "0.0000000" },
-        { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer, balance: "2.0000000", selling_liabilities: "0.0000000" },
+        { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer, balance: "1000.0000000", selling_liabilities: "0.0000000" },
       ],
       subentry_count: 1,
     }),
