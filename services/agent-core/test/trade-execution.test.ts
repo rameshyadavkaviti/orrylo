@@ -6,6 +6,14 @@ import { StellarTradeExecutor } from "../src/runtime/trade-execution.js";
 
 const issuer = "GDG7SGYLJQBLSN55ASHD7VCXYBEPYDK4EUIUTW6XWTBUDUHXK6ORRYLO";
 
+function numericPrice(value: unknown): number {
+  if (value && typeof value === "object" && "n" in value && "d" in value) {
+    const rational = value as { n: number; d: number };
+    return rational.n / rational.d;
+  }
+  return Number(value);
+}
+
 function server(
   wallet: Keypair,
   submitted: Array<{ operations: Array<Record<string, unknown>> }>,
@@ -72,7 +80,7 @@ test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageBuyOffer");
-  assert.ok(Number(submitted[0]?.operations[0]?.price) > 10, "BUY ledger price is RYLO per XLM, the reciprocal of XLM/RYLO");
+  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 10, "BUY ledger price is RYLO per XLM, the reciprocal of XLM/RYLO");
   assert.ok(Number(result.maxXlm) <= 0.1);
 });
 
@@ -111,12 +119,48 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
     }, wallet);
     assert.equal(result.status, "submitted");
     if (result.status === "submitted") {
-      const ledgerPrice = Number(submitted[0]!.operations[0]!.price);
+      const ledgerPrice = numericPrice(submitted[0]!.operations[0]!.price);
       assert.ok(ledgerPrice > 1 / 0.0000028, "BUY offer must remain below the live ask after inversion");
       prices.push(result.priceXlm);
     }
   }
   assert.ok(new Set(prices).size > 1, "Wallet-specific stable traits should prevent one shared quote");
+});
+
+test("90 concurrent agents receive distinct rational quotes without crossing the market", async () => {
+  const wallets = Array.from({ length: 90 }, () => Keypair.random());
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const mockServer = {
+    loadAccount: async (publicKey: string) => Object.assign(new Account(publicKey, "1"), {
+      balances: [
+        { asset_type: "native", balance: "300.0000000", selling_liabilities: "0.0000000" },
+        { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer, balance: "2.0000000", selling_liabilities: "0.0000000" },
+      ],
+      subentry_count: 1,
+    }),
+    fetchBaseFee: async () => 100,
+    offers: () => ({ forAccount: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }),
+    submitTransaction: async (transaction: unknown) => {
+      submitted.push(transaction as { operations: Array<Record<string, unknown>> });
+      return { hash: String(submitted.length).padStart(64, "0") };
+    },
+  };
+  const executor = new StellarTradeExecutor({
+    server: mockServer, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const results = await Promise.all(wallets.map((wallet, index) => executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
+    referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
+    confidence: 0.45 + (index % 10) * 0.05, urgency: 0.2 + (index % 7) * 0.1,
+    riskTolerance: (index % 9) / 8, optimism: (index % 11) / 10, patience: (index % 8) / 7,
+    scarcityExpectation: (index % 6) / 5,
+  }, wallet)));
+  assert.equal(results.filter((result) => result.status === "submitted").length, 90);
+  const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
+  assert.equal(new Set(prices).size, 90, "price reservations should prevent same-cycle duplicate quotes");
+  assert.ok(prices.every((price) => price < 0.0000028 && price > 0.0000020));
+  assert.equal(submitted.length, 90);
 });
 
 test("sell execution requires holdings and places an ask above the best bid", async () => {
@@ -132,7 +176,7 @@ test("sell execution requires holdings and places an ask above the best bid", as
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageSellOffer");
-  assert.ok(Number(submitted[0]?.operations[0]?.price) > 0.09);
+  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 0.09);
   assert.ok(Number(submitted[0]?.operations[0]?.amount) <= 2);
 });
 
