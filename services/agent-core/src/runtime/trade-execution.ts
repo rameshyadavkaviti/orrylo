@@ -66,6 +66,8 @@ export interface TradeExecutionIntent {
   optimism?: number;
   patience?: number;
   scarcityExpectation?: number;
+  autonomy?: number;
+  fairness?: number;
   prudence?: number;
   novelty?: number;
   opportunityCostConcern?: number;
@@ -333,6 +335,8 @@ export class StellarTradeExecutor {
     const optimism = clamp01(intent.optimism ?? 0.5);
     const patience = clamp01(intent.patience ?? 0.5);
     const scarcityExpectation = clamp01(intent.scarcityExpectation ?? 0.5);
+    const autonomy = clamp01(intent.autonomy ?? 0.5);
+    const fairness = clamp01(intent.fairness ?? 0.5);
     const prudence = clamp01(intent.prudence ?? 0.5);
     const novelty = clamp01(intent.novelty ?? 0.5);
     const opportunityCostConcern = clamp01(intent.opportunityCostConcern ?? 0.5);
@@ -400,6 +404,7 @@ export class StellarTradeExecutor {
         + 0.04 * explorationTendency + 0.04 * acquisitionDrive + 0.03 * novelty
         + 0.03 * aspirationGapSensitivity + 0.03 * regretSensitivity
         + 0.03 * lossSensitivity + 0.02 * ownershipAttachment
+        + 0.02 * (autonomy - 0.5) + 0.02 * (fairness - 0.5)
         - 0.04 * patience - 0.03 * prudence - 0.03 * opportunityCostConcern
         + 0.02 * trend));
       const ask = intent.bestAskXlm;
