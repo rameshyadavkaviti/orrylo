@@ -165,7 +165,7 @@ test("90 distinct cognitive profiles produce distinct high-precision BUY quotes"
   }, wallet)));
   assert.equal(results.filter((result) => result.status === "submitted").length, 90);
   const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
-  assert.equal(new Set(prices).size, 90, "price reservations should prevent same-cycle duplicate quotes");
+  assert.equal(new Set(prices).size, 90, "distinct persistent profiles should produce distinct quotes");
   assert.ok(prices.every((price) => price < 0.0000024 && price > 0.0000020));
   assert.equal(submitted.length, 90);
 });
