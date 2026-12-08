@@ -261,6 +261,8 @@ export class DecisionRunner {
             optimism: agent.valuationSummary?.optimism,
             patience: agent.valuationSummary?.patience,
             scarcityExpectation: agent.valuationSummary?.scarcityExpectation,
+            autonomy: agent.valuationSummary?.autonomy,
+            fairness: agent.valuationSummary?.fairness,
             prudence: agent.valuationSummary?.prudence,
             novelty: agent.valuationSummary?.novelty,
             opportunityCostConcern: agent.valuationSummary?.opportunityCostConcern,
