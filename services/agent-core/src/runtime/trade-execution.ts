@@ -428,6 +428,8 @@ export class StellarTradeExecutor {
     }
 
     let priceXlm: number;
+    let priceRational: RationalPrice;
+    let quoteReservationId: string | undefined;
     let amountRylo: number;
     let operation;
     if (intent.action === "buy") {
@@ -461,6 +463,8 @@ export class StellarTradeExecutor {
         bestBidXlm: intent.bestBidXlm, bestAskXlm: intent.bestAskXlm,
       });
       priceXlm = quote.priceXlm;
+      priceRational = quote.rational;
+      quoteReservationId = quote.reservationId;
       amountRylo = Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000;
       if (amountRylo * priceXlm < minimum) {
         const exactMin = Math.ceil((minimum / priceXlm) * 10_000_000) / 10_000_000;
@@ -471,10 +475,9 @@ export class StellarTradeExecutor {
       // and receive RYLO, so the ledger price is RYLO per XLM: reciprocal
       // of our internal XLM-per-RYLO valuation. Keep the internal field in
       // XLM/RYLO for risk checks and human-readable execution records.
-      const price = rationalPrice(priceXlm);
       operation = Operation.manageBuyOffer({
         selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo),
-        price: { n: price.d, d: price.n },
+        price: { n: priceRational.d, d: priceRational.n },
       });
     } else {
       const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo;
@@ -500,10 +503,9 @@ export class StellarTradeExecutor {
       priceXlm = quote.priceXlm;
       amountRylo = Math.min(availableRylo, Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000);
       if (amountRylo * priceXlm < minimum) return { status: "blocked", reason: "MIN_ORDER_NOTIONAL" };
-      const price = rationalPrice(priceXlm);
       operation = Operation.manageSellOffer({
         selling: this.rylo, buying: Asset.native(), amount: fixed7(amountRylo),
-        price: { n: price.n, d: price.d },
+        price: { n: priceRational.n, d: priceRational.d },
       });
     }
     if (amountRylo < 0.0000001) return { status: "blocked", reason: intent.action === "sell" ? "NO_RYLO" : "FREE_RESERVE" };
@@ -535,10 +537,7 @@ export class StellarTradeExecutor {
     const submitted = await server.submitTransaction(transaction);
     // Keep successful quote reservations through the expected next market refresh
     // so concurrent agents do not immediately recreate the same price.
-    for (const [key, reservations] of this.quoteReservations) {
-      const pending = reservations.find((item) => item.publicKey === intent.publicKey);
-      if (pending) this.confirmQuoteSubmitted(pending.id);
-    }
+    if (quoteReservationId) this.confirmQuoteSubmitted(quoteReservationId);
     return {
       status: "submitted",
       hash: submitted.hash,
