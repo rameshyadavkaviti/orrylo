@@ -536,9 +536,37 @@ export class StellarTradeExecutor {
     const builder = new TransactionBuilder(account, { fee, networkPassphrase: Networks.PUBLIC });
     const transaction = builder.addOperation(operation).setTimeout(60).build();
     transaction.sign(signer);
-    const submitted = await server.submitTransaction(transaction);
-    // Keep successful quote reservations through the expected next market refresh
-    // so concurrent agents do not immediately recreate the same price.
+    let submitted: Awaited<ReturnType<TradeServer["submitTransaction"]>>;
+    try {
+      submitted = await server.submitTransaction(transaction);
+    } catch (error) {
+      const response = error && typeof error === "object"
+        ? (error as { response?: unknown }).response
+        : undefined;
+      const wrapped = new Error(
+        `${error instanceof Error ? error.message : "Transaction submission failed"} ${JSON.stringify({
+          action: intent.action,
+          nativeBalanceXlm: nativeBalance,
+          nativeSellingLiabilitiesXlm: nativeLiabilities,
+          subentryCount: number(account.subentry_count),
+          numSponsoring: number((account as typeof account & { num_sponsoring?: number }).num_sponsoring),
+          numSponsored: number((account as typeof account & { num_sponsored?: number }).num_sponsored),
+          minimumReserveXlm: minimumReserve,
+          minFreeXlm: this.options.minFreeXlm,
+          newOfferReserveXlm,
+          feeStroops,
+          priceXlm,
+          amountRylo,
+          orderXlm: amountRylo * priceXlm,
+          remainingXlm: nativeBalance - nativeLiabilities - minimumReserve - this.options.minFreeXlm
+            - newOfferReserveXlm - feeStroops / 10_000_000 - amountRylo * priceXlm,
+          priceNumerator: priceRational.n,
+          priceDenominator: priceRational.d,
+        })}`,
+      );
+      if (response !== undefined) (wrapped as Error & { response?: unknown }).response = response;
+      throw wrapped;
+    }
     return {
       status: "submitted",
       hash: submitted.hash,
