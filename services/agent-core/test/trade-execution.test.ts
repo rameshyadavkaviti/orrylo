@@ -109,7 +109,7 @@ test("existing open offers do not block a new buy request", async () => {
 });
 
 
-test("RYLO/XLM open-offer cap prevents unbounded new offers", async () => {
+test("a full RYLO/XLM offer book atomically replaces the oldest offer", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const buy = { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer };
@@ -123,8 +123,13 @@ test("RYLO/XLM open-offer cap prevents unbounded new offers", async () => {
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
     referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0,
   }, wallet);
-  assert.deepEqual(result, { status: "blocked", reason: "OPEN_OFFER_CAP" });
-  assert.equal(submitted.length, 0);
+  assert.equal(result.status, "submitted");
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0]!.operations.length, 2);
+  assert.equal(submitted[0]!.operations[0]!.type, "manageSellOffer");
+  assert.equal(String(submitted[0]!.operations[0]!.offerId), "1");
+  assert.equal(Number(submitted[0]!.operations[0]!.amount), 0);
+  assert.equal(submitted[0]!.operations[1]!.type, "manageBuyOffer");
 });
 
 test("keeps eight standing bids indefinitely, regardless of age", async () => {
@@ -187,7 +192,7 @@ test("excess offers with missing timestamps are trimmed by oldest offer ID", asy
   assert.equal(String(submitted[0]!.operations[0]!.offerId), "10");
 });
 
-test("buy execution is permitted below eight RYLO offers but blocked at eight", async () => {
+test("buy execution replaces an old offer when the eight-offer limit is reached", async () => {
   const wallet = Keypair.random();
   const native = { asset_type: "native" };
   const rylo = { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer };
@@ -202,8 +207,13 @@ test("buy execution is permitted below eight RYLO offers but blocked at eight", 
       action:"buy", publicKey:wallet.publicKey(), bestAskXlm:0.1,bestBidXlm:null,
       referencePriceXlm:0.1,confidence:0.5,urgency:0.2,dailyCommittedXlm:0,
     },wallet);
-    assert.equal(result.status,count===7?"submitted":"blocked");
-    assert.equal(submitted.length,count===7?1:0);
+    assert.equal(result.status,"submitted");
+    assert.equal(submitted.length,1);
+    assert.equal(submitted[0]!.operations.length,count===7?1:2);
+    if (count === 8) {
+      assert.equal(submitted[0]!.operations[0]!.type, "manageSellOffer");
+      assert.equal(submitted[0]!.operations[1]!.type, "manageBuyOffer");
+    }
   }
 });
 
