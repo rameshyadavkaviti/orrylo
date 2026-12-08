@@ -11,7 +11,7 @@ const config: AppConfig = {
   identityMasterKey: "reconcile-master-key-".repeat(3),
   identityKeyVersion: 1,
   internalApiKey: "api-key-".repeat(8),
-  agentEnvPrefix: "ORRYLO_AGENT_",
+  agentEnvPrefix: "AGENT_",
   executionEnabled: false,
   executionMaxTradeXlm: 0.1,
   executionMinOrderXlm: 0.01,
@@ -35,8 +35,8 @@ const config: AppConfig = {
 
 function env(alias: string, wallet: Keypair): Record<string, string> {
   return {
-    [`ORRYLO_AGENT_${alias}_PUBLIC_KEY`]: wallet.publicKey(),
-    [`ORRYLO_AGENT_${alias}_SECRET_KEY`]: wallet.secret(),
+    [`AGENT_${alias}_PUBLIC_KEY`]: wallet.publicKey(),
+    [`AGENT_${alias}_SECRET_KEY`]: wallet.secret(),
   };
 }
 

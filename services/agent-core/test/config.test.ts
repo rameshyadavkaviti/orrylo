@@ -16,7 +16,7 @@ test("loads safe defaults and explicit required settings", () => {
   assert.equal(config.port, 3000);
   assert.equal(config.paused, false);
   assert.equal(config.executionEnabled, false);
-  assert.equal(config.agentEnvPrefix, "ORRYLO_AGENT_");
+  assert.equal(config.agentEnvPrefix, "AGENT_");
   assert.equal(config.identityKeyVersion, 1);
   assert.equal(config.decisionEnabled, false);
   assert.equal(config.decisionIntervalMs, 300_000);

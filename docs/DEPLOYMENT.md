@@ -24,7 +24,7 @@ Deploy `services/agent-core` as a separate Railway service with its own PostgreS
 - Service URL: `https://orrylo-agent-core-production.up.railway.app`
 - Pre-deploy evidence: 58/58 tests passed, including the PostgreSQL concurrency/atomicity integration test; TypeScript typecheck passed; the production dependency audit reported zero vulnerabilities.
 - Runtime evidence: `/healthz` returned `ok: true`; `/readyz` returned database, migration, and enrollment health as true with zero invalid candidates.
-- Expected empty-state behavior: zero enrolled agents is healthy until valid `ORRYLO_AGENT_<ALIAS>_PUBLIC_KEY` and `ORRYLO_AGENT_<ALIAS>_SECRET_KEY` pairs are configured.
+- Expected empty-state behavior: zero enrolled agents is healthy until valid `AGENT_<ALIAS>_PUBLIC_KEY` and `AGENT_<ALIAS>_SECRET_KEY` pairs are configured.
 
 A stale staged, unattached volume named `agent-postgres-data` may still appear in Railway pending changes after the connector's staged-deploy failure. It is not provisioned, mounted, or used by the live Agent Core or live PostgreSQL service. Discard that one pending volume change from the Railway dashboard; do not apply it.
 

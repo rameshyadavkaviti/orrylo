@@ -24,7 +24,7 @@ Optional: `ORRYLO_INTERNAL_API_KEY_PREVIOUS`, `ORRYLO_PAUSED`, `ORRYLO_RECONCILE
 
 Live market execution additionally requires explicit positive `ORRYLO_EXECUTION_MAX_TRADE_XLM`, `ORRYLO_EXECUTION_DAILY_CAP_XLM`, `ORRYLO_EXECUTION_MIN_FREE_XLM`, `ORRYLO_EXECUTION_MAX_BUY_PRICE_XLM`, `ORRYLO_EXECUTION_MAX_OPEN_OFFERS`, and `ORRYLO_RELATED_PUBLIC_KEYS`. Startup fails closed when an execution control is missing.
 
-Wallets use `ORRYLO_AGENT_<TOKEN>_SECRET_KEY`; the matching public key is derived in memory. An optional `ORRYLO_AGENT_<TOKEN>_PUBLIC_KEY` is accepted and must match. `<TOKEN>` permits uppercase letters, digits and underscores. The secret is verified in memory and never persisted, returned, or intentionally logged. Invalid candidates make readiness unhealthy without blocking valid candidates.
+Wallets use `AGENT_<TOKEN>_PUBLIC_KEY` and `AGENT_<TOKEN>_SECRET_KEY` (for example, `AGENT_028_PUBLIC_KEY` and `AGENT_028_SECRET_KEY`). The public and secret keys must form a matching Stellar keypair. `<TOKEN>` permits uppercase letters, digits and underscores. The secret is verified in memory and never persisted, returned, or intentionally logged. Invalid candidates make readiness unhealthy without blocking valid candidates. The default discovery prefix is `AGENT_`; it can be overridden with `ORRYLO_AGENT_ENV_PREFIX` when explicitly required.
 
 When `ORRYLO_DECISION_ENABLED=true`, one Horizon snapshot is shared as environmental evidence per cycle, while each configured agent independently appraises it through its own identity, state, memory and deterministic decision draw. The service stores one audited episode per agent and logs only aggregate action counts and public market depth.
 
