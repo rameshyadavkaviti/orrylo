@@ -80,7 +80,9 @@ test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageBuyOffer");
-  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 10, "BUY ledger price is RYLO per XLM, the reciprocal of XLM/RYLO");
+  const ledgerPrice = numericPrice(submitted[0]?.operations[0]?.price);
+  assert.ok(ledgerPrice < 0.1, "BUY price is XLM per RYLO and must remain below the live ask");
+  assert.ok(Math.abs(ledgerPrice - result.priceXlm) < 1e-10, "ledger price must match the budgeted XLM/RYLO quote");
   assert.ok(Number(result.maxXlm) <= 0.1);
 });
 
@@ -122,7 +124,8 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
     assert.equal(result.status, "submitted");
     if (result.status === "submitted") {
       const ledgerPrice = numericPrice(submitted[0]!.operations[0]!.price);
-      assert.ok(ledgerPrice > 1 / 0.0000028, "BUY offer must remain below the live ask after inversion");
+      assert.ok(ledgerPrice < 0.0000028, "BUY offer price must remain below the live ask");
+      assert.ok(Math.abs(ledgerPrice - result.priceXlm) < 1e-10);
       prices.push(result.priceXlm);
     }
   }
