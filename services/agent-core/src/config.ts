@@ -10,7 +10,6 @@ export interface AppConfig {
   executionEnabled: boolean;
   executionMaxTradeXlm: number;
   executionMinOrderXlm: number;
-  executionDailyCapXlm: number;
   executionMinFreeXlm: number;
   executionMaxBuyPriceXlm: number;
   executionMaxOpenOffers: number;
@@ -144,13 +143,11 @@ export function loadConfig(env: Env = process.env): AppConfig {
     throw new ConfigError("CONFIG_INVALID", "Claim execution requires claimable-balance observation");
   }
   const executionMaxTradeXlm = executionEnabled ? requiredPositiveNumber(env, "ORRYLO_EXECUTION_MAX_TRADE_XLM") : positiveNumber(env, "ORRYLO_EXECUTION_MAX_TRADE_XLM", 0.1);
-  const executionDailyCapXlm = executionEnabled ? requiredPositiveNumber(env, "ORRYLO_EXECUTION_DAILY_CAP_XLM") : positiveNumber(env, "ORRYLO_EXECUTION_DAILY_CAP_XLM", 0.5);
   // Zero disables the formerly mandatory order-size floor. A technical dust filter stays in execution.
   const executionMinOrderXlm = nonNegativeNumber(env, "ORRYLO_EXECUTION_MIN_ORDER_XLM", 0);
   if (executionEnabled && executionMinOrderXlm > executionMaxTradeXlm) throw new ConfigError("CONFIG_INVALID", "Minimum order notional must not exceed the maximum trade XLM");
   const executionMinFreeXlm = executionEnabled ? requiredPositiveNumber(env, "ORRYLO_EXECUTION_MIN_FREE_XLM") : positiveNumber(env, "ORRYLO_EXECUTION_MIN_FREE_XLM", 2);
   const executionMaxBuyPriceXlm = executionEnabled ? requiredPositiveNumber(env, "ORRYLO_EXECUTION_MAX_BUY_PRICE_XLM") : positiveNumber(env, "ORRYLO_EXECUTION_MAX_BUY_PRICE_XLM", 0.1);
-  if (executionDailyCapXlm < executionMaxTradeXlm) throw new ConfigError("CONFIG_INVALID", "Daily cap must be at least the per-trade cap");
 
   return {
     databaseUrl: required(env, "DATABASE_URL"),
@@ -162,7 +159,6 @@ export function loadConfig(env: Env = process.env): AppConfig {
     executionEnabled,
     executionMaxTradeXlm,
     executionMinOrderXlm,
-    executionDailyCapXlm,
     executionMinFreeXlm,
     executionMaxBuyPriceXlm,
     executionMaxOpenOffers: integer(env, "ORRYLO_EXECUTION_MAX_OPEN_OFFERS", 8, 1, 20),
