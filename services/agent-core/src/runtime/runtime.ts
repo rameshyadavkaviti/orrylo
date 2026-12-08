@@ -36,7 +36,7 @@ export async function startRuntime(options: {
       migrated = true;
     }
     const result = await reconcileEnrollment(env, config, repository);
-    logger.info({ event: "enrollment_reconciled", enrolled: result.enrolled, configured: result.configured, invalid: result.invalid });
+    logger.info({ event: "enrollment_reconciled", enrolled: result.enrolled, configured: result.configured, invalid: result.invalid, issueCodes: result.issueCodes });
   };
   const loop = new EnrollmentLoop(config.reconcileIntervalMs, reconcile, (error) => {
     logger.error({ event: "enrollment_reconcile_failed", error: error instanceof Error ? error.name : "UnknownError" });
