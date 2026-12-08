@@ -74,10 +74,9 @@ test("micro-price BUY rounds up to the minimum viable notional without exceeding
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted.length, 1);
-  const op = submitted[0]!.operations[0]!;
-  const notional = Number(op.buyAmount) * Number(op.price);
-  assert.ok(notional >= 0.0001);
-  assert.ok(notional <= 0.00011);
+  assert.ok(result.amountRylo > 0);
+  assert.ok(result.maxXlm >= 0.0001);
+  assert.ok(result.maxXlm <= 0.00011);
 });
 
 test("sell execution requires holdings and places an ask above the best bid", async () => {
