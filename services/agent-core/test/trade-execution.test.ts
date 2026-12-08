@@ -6,6 +6,14 @@ import { StellarTradeExecutor } from "../src/runtime/trade-execution.js";
 
 const issuer = "GDG7SGYLJQBLSN55ASHD7VCXYBEPYDK4EUIUTW6XWTBUDUHXK6ORRYLO";
 
+function numericPrice(value: unknown): number {
+  if (value && typeof value === "object" && "n" in value && "d" in value) {
+    const rational = value as { n: number; d: number };
+    return rational.n / rational.d;
+  }
+  return Number(value);
+}
+
 function server(
   wallet: Keypair,
   submitted: Array<{ operations: Array<Record<string, unknown>> }>,
@@ -72,7 +80,7 @@ test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageBuyOffer");
-  assert.ok(Number(submitted[0]?.operations[0]?.price) > 10, "BUY ledger price is RYLO per XLM, the reciprocal of XLM/RYLO");
+  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 10, "BUY ledger price is RYLO per XLM, the reciprocal of XLM/RYLO");
   assert.ok(Number(result.maxXlm) <= 0.1);
 });
 
@@ -98,7 +106,7 @@ test("micro-price BUY rounds up to the minimum viable notional without exceeding
 test("wallet identity produces distinct non-crossing BUY quote positions", async () => {
   const wallets = Array.from({ length: 12 }, () => Keypair.random());
   const prices: number[] = [];
-  for (const wallet of wallets) {
+  for (const [index, wallet] of wallets.entries()) {
     const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
     const executor = new StellarTradeExecutor({
       server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
@@ -107,16 +115,102 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
     const result = await executor.execute({
       action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
       referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
-      confidence: 0.8, urgency: 0.5, riskTolerance: 0.8, optimism: 0.8, patience: 0.2,
+      confidence: 0.45 + (index / 12) * 0.5, urgency: 0.5, riskTolerance: index / 12,
+      optimism: (index * 5 % 13) / 12, patience: (index * 7 % 13) / 12,
+      explorationTendency: (index * 11 % 13) / 12,
     }, wallet);
     assert.equal(result.status, "submitted");
     if (result.status === "submitted") {
-      const ledgerPrice = Number(submitted[0]!.operations[0]!.price);
+      const ledgerPrice = numericPrice(submitted[0]!.operations[0]!.price);
       assert.ok(ledgerPrice > 1 / 0.0000028, "BUY offer must remain below the live ask after inversion");
       prices.push(result.priceXlm);
     }
   }
   assert.ok(new Set(prices).size > 1, "Wallet-specific stable traits should prevent one shared quote");
+});
+
+test("90 distinct cognitive profiles produce distinct high-precision BUY quotes", async () => {
+  const wallets = Array.from({ length: 90 }, () => Keypair.random());
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const mockServer = {
+    loadAccount: async (publicKey: string) => Object.assign(new Account(publicKey, "1"), {
+      balances: [
+        { asset_type: "native", balance: "300.0000000", selling_liabilities: "0.0000000" },
+        { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer, balance: "2.0000000", selling_liabilities: "0.0000000" },
+      ],
+      subentry_count: 1,
+    }),
+    fetchBaseFee: async () => 100,
+    offers: () => ({ forAccount: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }),
+    submitTransaction: async (transaction: unknown) => {
+      submitted.push(transaction as { operations: Array<Record<string, unknown>> });
+      return { hash: String(submitted.length).padStart(64, "0") };
+    },
+  };
+  const executor = new StellarTradeExecutor({
+    server: mockServer, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const results = await Promise.all(wallets.map((wallet, index) => executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
+    referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
+    confidence: 0.45 + (index % 10) * 0.05, urgency: 0.2 + (index % 7) * 0.1,
+    riskTolerance: ((index * 37) % 89) / 88, optimism: ((index * 19) % 89) / 88,
+    patience: ((index * 23) % 89) / 88, scarcityExpectation: ((index * 31) % 89) / 88,
+    prudence: ((index * 29) % 89) / 88, novelty: ((index * 41) % 89) / 88,
+    opportunityCostConcern: ((index * 43) % 89) / 88, ownershipAttachment: ((index * 47) % 89) / 88,
+    aspirationGapSensitivity: ((index * 53) % 89) / 88, regretSensitivity: ((index * 59) % 89) / 88,
+    explorationTendency: ((index * 61) % 89) / 88, acquisitionDrive: ((index * 67) % 89) / 88,
+    lossSensitivity: ((index * 71) % 89) / 88,
+  }, wallet)));
+  assert.equal(results.filter((result) => result.status === "submitted").length, 90);
+  const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
+  assert.equal(new Set(prices).size, 90, "distinct persistent profiles should produce distinct quotes");
+  assert.ok(prices.every((price) => price < 0.0000024 && price > 0.0000020));
+  assert.equal(submitted.length, 90);
+});
+
+test("independent BUY and SELL quotes stay on opposite sides of the market midpoint", async () => {
+  const buyWallet = Keypair.random();
+  const sellWallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const mockServer = {
+    loadAccount: async (publicKey: string) => Object.assign(new Account(publicKey, "1"), {
+      balances: [
+        { asset_type: "native", balance: "300.0000000", selling_liabilities: "0.0000000" },
+        { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer, balance: "1000.0000000", selling_liabilities: "0.0000000" },
+      ],
+      subentry_count: 1,
+    }),
+    fetchBaseFee: async () => 100,
+    offers: () => ({ forAccount: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }),
+    submitTransaction: async (transaction: unknown) => {
+      submitted.push(transaction as { operations: Array<Record<string, unknown>> });
+      return { hash: String(submitted.length).padStart(64, "0") };
+    },
+  };
+  const executor = new StellarTradeExecutor({
+    server: mockServer, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const market = { bestBidXlm: 0.0000020, bestAskXlm: 0.0000028, referencePriceXlm: 0.0000024 };
+  const buy = await executor.execute({
+    action: "buy", publicKey: buyWallet.publicKey(), ...market,
+    learnedPriceAnchorXlm: market.referencePriceXlm, confidence: 0.8, urgency: 0.6,
+    riskTolerance: 0.9, optimism: 0.9, patience: 0.1, explorationTendency: 0.8,
+  }, buyWallet);
+  const sell = await executor.execute({
+    action: "sell", publicKey: sellWallet.publicKey(), ...market,
+    learnedPriceAnchorXlm: market.referencePriceXlm, confidence: 0.6, urgency: 0.2,
+    riskTolerance: 0.2, optimism: 0.4, patience: 0.9, prudence: 0.9,
+    ownershipAttachment: 0.9, regretSensitivity: 0.8,
+  }, sellWallet);
+  assert.equal(buy.status, "submitted");
+  assert.equal(sell.status, "submitted");
+  if (buy.status === "submitted" && sell.status === "submitted") {
+    assert.ok(buy.priceXlm < 0.0000024);
+    assert.ok(sell.priceXlm > 0.0000024);
+  }
 });
 
 test("sell execution requires holdings and places an ask above the best bid", async () => {
@@ -132,7 +226,7 @@ test("sell execution requires holdings and places an ask above the best bid", as
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageSellOffer");
-  assert.ok(Number(submitted[0]?.operations[0]?.price) > 0.09);
+  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 0.09);
   assert.ok(Number(submitted[0]?.operations[0]?.amount) <= 2);
 });
 

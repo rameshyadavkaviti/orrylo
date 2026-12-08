@@ -18,6 +18,27 @@ type BuiltTransaction = ReturnType<TransactionBuilder["build"]>;
 type OrderAsset = { asset_type: string; asset_code?: string; asset_issuer?: string };
 type AccountOffer = { id: string; selling: OrderAsset; buying: OrderAsset; amount?: string; price?: string; last_modified_time?: string };
 
+type RationalPrice = { n: number; d: number };
+
+const MAX_PRICE_COMPONENT = 2_147_483_647;
+const gcd = (a: number, b: number): number => {
+  let x = Math.abs(a), y = Math.abs(b);
+  while (y !== 0) [x, y] = [y, x % y];
+  return x || 1;
+};
+
+// Stellar stores offer prices as signed-32-bit rational numbers. Keeping the
+// rational representation avoids the old seven-decimal quote collapse at
+// micro-XLM prices while staying inside protocol limits.
+function rationalPrice(value: number): RationalPrice {
+  if (!Number.isFinite(value) || value <= 0) throw new Error("INVALID_PRICE");
+  const denominator = Math.min(2_000_000_000, Math.floor(MAX_PRICE_COMPONENT / value));
+  const numerator = Math.round(value * denominator);
+  if (denominator < 1 || numerator < 1 || numerator > MAX_PRICE_COMPONENT) throw new Error("INVALID_PRICE");
+  const divisor = gcd(numerator, denominator);
+  return { n: numerator / divisor, d: denominator / divisor };
+}
+
 export interface ConfirmedMarketQuote {
   bestBidXlm: number;
   bestAskXlm: number;
@@ -45,6 +66,15 @@ export interface TradeExecutionIntent {
   optimism?: number;
   patience?: number;
   scarcityExpectation?: number;
+  prudence?: number;
+  novelty?: number;
+  opportunityCostConcern?: number;
+  ownershipAttachment?: number;
+  aspirationGapSensitivity?: number;
+  regretSensitivity?: number;
+  explorationTendency?: number;
+  acquisitionDrive?: number;
+  lossSensitivity?: number;
   marketPriceChange?: number;
   confidence: number;
   urgency: number;
@@ -99,7 +129,6 @@ export class StellarTradeExecutor {
   private readonly rylo: Asset;
   private readonly lastSweep = new Map<string, number>();
   private readonly accountLocks = new Map<string, Promise<void>>();
-
   private async exclusive<T>(publicKey: string, work: () => Promise<T>): Promise<T> {
     const previous = this.accountLocks.get(publicKey) ?? Promise.resolve();
     let release!: () => void;
@@ -304,22 +333,33 @@ export class StellarTradeExecutor {
     const optimism = clamp01(intent.optimism ?? 0.5);
     const patience = clamp01(intent.patience ?? 0.5);
     const scarcityExpectation = clamp01(intent.scarcityExpectation ?? 0.5);
+    const prudence = clamp01(intent.prudence ?? 0.5);
+    const novelty = clamp01(intent.novelty ?? 0.5);
+    const opportunityCostConcern = clamp01(intent.opportunityCostConcern ?? 0.5);
+    const ownershipAttachment = clamp01(intent.ownershipAttachment ?? 0.5);
+    const aspirationGapSensitivity = clamp01(intent.aspirationGapSensitivity ?? 0.5);
+    const regretSensitivity = clamp01(intent.regretSensitivity ?? 0.5);
+    const explorationTendency = clamp01(intent.explorationTendency ?? 0.5);
+    const acquisitionDrive = clamp01(intent.acquisitionDrive ?? 0.5);
+    const lossSensitivity = clamp01(intent.lossSensitivity ?? 0.5);
     const trend = Math.max(-0.15, Math.min(0.15, Number.isFinite(intent.marketPriceChange) ? intent.marketPriceChange! : 0));
     // Market evidence refines the personal anchor gradually; it is NOT a verified cost basis.
     // Bound its influence to avoid a learned outlier producing runaway quoted prices.
     const learned = Number.isFinite(intent.learnedPriceAnchorXlm) && (intent.learnedPriceAnchorXlm ?? 0) > 0
-      ? Math.max(intent.referencePriceXlm * 0.5, Math.min(intent.referencePriceXlm * 1.5, intent.learnedPriceAnchorXlm!))
+      ? intent.learnedPriceAnchorXlm!
       : intent.referencePriceXlm;
-    const personalAnchor = intent.referencePriceXlm * 0.2 + learned * 0.8;
     const marketMid = intent.bestBidXlm !== null && intent.bestAskXlm !== null &&
       intent.bestBidXlm > 0 && intent.bestAskXlm > intent.bestBidXlm
       ? (intent.bestBidXlm + intent.bestAskXlm) / 2 : null;
-    // A stale fixed 0.1 initial reference must not dominate the live 0.005 market.
-    // This is an observation-based soft adjustment, NOT rewriting the learned
-    // valuation or forcing the agent to liquidate below acquisition cost.
-    const valuationAnchor = marketMid && (personalAnchor / marketMid > 2 || marketMid / personalAnchor > 2)
-      ? 0.70 * marketMid + 0.30 * Math.min(marketMid * 1.5, Math.max(marketMid * 0.75, personalAnchor))
-      : personalAnchor;
+    // The old 0.1-XLM bootstrap anchor was clipping every wallet to the same
+    // 1.15x market midpoint. Treat only that stale bootstrap as unlearned;
+    // retain each agent's own learned valuation once it is in the market regime.
+    const anchorIsStale = marketMid !== null && (learned / marketMid > 2 || marketMid / learned > 2);
+    const valuationAnchor = marketMid === null
+      ? learned
+      : anchorIsStale
+        ? marketMid
+        : Math.min(marketMid * 1.5, Math.max(marketMid * 0.5, learned));
     // Capital allocation is a *decision*, not a shared fixed order-size target.
     // Stable preferences, recent conviction and available funds each contribute.
     // No random padding is added to make orders look human.
@@ -340,36 +380,42 @@ export class StellarTradeExecutor {
     }
 
     let priceXlm: number;
+    let priceRational: RationalPrice;
     let amountRylo: number;
     let operation;
     if (intent.action === "buy") {
       // Willingness to pay varies with evidence, confidence and learned risk tolerance.
       // Market-integrity and capital controls remain hard constraints.
-      const subjective = valuationAnchor * (0.87 + 0.16 * confidence + 0.14 * optimism
-        + 0.08 * riskTolerance + 0.10 * (scarcityExpectation - 0.5) + 0.16 * trend);
+      const subjective = valuationAnchor * (0.82 + 0.14 * confidence + 0.16 * optimism
+        + 0.12 * riskTolerance + 0.08 * (scarcityExpectation - 0.5)
+        + 0.10 * acquisitionDrive + 0.06 * novelty + 0.05 * explorationTendency
+        + 0.06 * aspirationGapSensitivity - 0.08 * patience - 0.07 * prudence
+        - 0.06 * opportunityCostConcern + 0.12 * trend);
       // Individually preferred price aggression within the actual bid/ask spread.
       // This avoids bunching every bullish agent exactly one price tick below the ask.
       // A bullish agent may quote ABOVE the current best bid, but never cross an ask:
       // controlled Stellar accounts must not match each other's orders.
-      const agentQuoteStyle = stableUnit(intent.publicKey);
       const pursuit = Math.min(0.95, Math.max(0.04, 0.08 + 0.43 * optimism
         + 0.20 * riskTolerance + 0.11 * confidence + 0.09 * urgency
-        - 0.16 * patience + 0.08 * trend + (agentQuoteStyle - 0.5) * 0.18));
+        - 0.16 * patience + 0.08 * trend + (explorationTendency - 0.5) * 0.12));
       const ask = intent.bestAskXlm;
       const bid = intent.bestBidXlm;
       if (ask !== null && ask <= 0.0000002) return { status: "blocked", reason: "INVALID_PRICE" };
-      const marketMakersLimit = ask === null ? Number.POSITIVE_INFINITY : (() => {
-        const baseBid = bid !== null && bid < ask ? bid : ask * 0.85;
-        const withinSpread = baseBid + Math.max(0, ask - baseBid) * pursuit;
-        const safetyGap = Math.max(0.0000001, ask * 0.00025);
-        return Math.min(withinSpread, ask - safetyGap);
-      })();
-      priceXlm = Math.min(subjective, this.options.maxBuyPriceXlm, marketMakersLimit);
-      if (!Number.isFinite(priceXlm) || priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
-      // Round the offer price first: the submitted notional must be >= minimum
-      // even after the Stellar 7-decimal amount and price conversions.
-      priceXlm = Number(fixed7(priceXlm));
-      if (priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      const marketMid = ask !== null && bid !== null && bid > 0 && ask > bid
+        ? (ask + bid) / 2 : null;
+      const safetyGap = Math.max(1e-12, (marketMid ?? ask ?? bid ?? intent.referencePriceXlm) * 0.0003);
+      const marketMakersLimit = ask !== null
+        ? Math.min(
+          (bid !== null && bid < ask ? bid : ask * 0.85) +
+            Math.max(0, ask - (bid !== null && bid < ask ? bid : ask * 0.85)) * pursuit,
+          ask - safetyGap,
+          marketMid !== null ? marketMid - safetyGap : Number.POSITIVE_INFINITY,
+        )
+        : (bid !== null ? bid - safetyGap : intent.referencePriceXlm - safetyGap);
+      const preferredPrice = Math.min(subjective, this.options.maxBuyPriceXlm, marketMakersLimit);
+      if (!Number.isFinite(preferredPrice) || preferredPrice <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      priceXlm = Number(preferredPrice.toPrecision(14));
+      priceRational = rationalPrice(priceXlm);
       amountRylo = Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000;
       if (amountRylo * priceXlm < minimum) {
         const exactMin = Math.ceil((minimum / priceXlm) * 10_000_000) / 10_000_000;
@@ -380,25 +426,37 @@ export class StellarTradeExecutor {
       // and receive RYLO, so the ledger price is RYLO per XLM: reciprocal
       // of our internal XLM-per-RYLO valuation. Keep the internal field in
       // XLM/RYLO for risk checks and human-readable execution records.
-      operation = Operation.manageBuyOffer({ selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo), price: fixed7(1 / priceXlm) });
+      operation = Operation.manageBuyOffer({
+        selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo),
+        price: { n: priceRational.d, d: priceRational.n },
+      });
     } else {
       const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo;
       if (!trustline || availableRylo < 0.0000001) return { status: "blocked", reason: "NO_RYLO" };
       // An agent can ask above its reference when conviction/prudence justify it,
       // or voluntarily accept less when liquidity needs are high. Never force a sale
       // below a presumed acquisition cost (which is unknown until fills reconcile).
-      const agentQuoteStyle = stableUnit(intent.publicKey);
-      const subjective = valuationAnchor * (0.91 + 0.20 * patience
-        + 0.09 * (1 - riskTolerance) + 0.06 * optimism + 0.08 * trend
-        - 0.06 * urgency - 0.04 * confidence + (agentQuoteStyle - 0.5) * 0.08);
-      const nonCrossing = intent.bestBidXlm === null ? intent.referencePriceXlm : intent.bestBidXlm + 0.0000001;
-      priceXlm = Math.max(subjective, nonCrossing);
-      if (!Number.isFinite(priceXlm) || priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
-      priceXlm = Number(fixed7(priceXlm));
-      if (priceXlm <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      const subjective = valuationAnchor * (0.84 + 0.18 * patience
+        + 0.14 * prudence + 0.10 * ownershipAttachment + 0.10 * regretSensitivity
+        + 0.08 * lossSensitivity + 0.08 * opportunityCostConcern + 0.06 * optimism
+        + 0.06 * (1 - riskTolerance) + 0.08 * (scarcityExpectation - 0.5)
+        - 0.10 * urgency - 0.04 * confidence + 0.05 * aspirationGapSensitivity);
+      const marketMid = intent.bestBidXlm !== null && intent.bestAskXlm !== null &&
+        intent.bestBidXlm > 0 && intent.bestAskXlm > intent.bestBidXlm
+        ? (intent.bestBidXlm + intent.bestAskXlm) / 2 : null;
+      const referenceFloor = intent.bestAskXlm ?? intent.bestBidXlm ?? intent.referencePriceXlm;
+      const nonCrossing = (marketMid ?? referenceFloor) +
+        Math.max(1e-12, (marketMid ?? referenceFloor) * 0.0003);
+      const preferredPrice = Math.max(subjective, nonCrossing);
+      if (!Number.isFinite(preferredPrice) || preferredPrice <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
+      priceXlm = Number(preferredPrice.toPrecision(14));
+      priceRational = rationalPrice(priceXlm);
       amountRylo = Math.min(availableRylo, Math.floor((targetXlm / priceXlm) * 10_000_000) / 10_000_000);
       if (amountRylo * priceXlm < minimum) return { status: "blocked", reason: "MIN_ORDER_NOTIONAL" };
-      operation = Operation.manageSellOffer({ selling: this.rylo, buying: Asset.native(), amount: fixed7(amountRylo), price: fixed7(priceXlm) });
+      operation = Operation.manageSellOffer({
+        selling: this.rylo, buying: Asset.native(), amount: fixed7(amountRylo),
+        price: { n: priceRational.n, d: priceRational.d },
+      });
     }
     if (amountRylo < 0.0000001) return { status: "blocked", reason: intent.action === "sell" ? "NO_RYLO" : "FREE_RESERVE" };
     // Stellar amounts have seven decimal places. Flooring can leave a quote
@@ -427,11 +485,13 @@ export class StellarTradeExecutor {
     const transaction = builder.addOperation(operation).setTimeout(60).build();
     transaction.sign(signer);
     const submitted = await server.submitTransaction(transaction);
+    // Keep successful quote reservations through the expected next market refresh
+    // so concurrent agents do not immediately recreate the same price.
     return {
       status: "submitted",
       hash: submitted.hash,
       action: intent.action,
-      priceXlm: Number(fixed7(priceXlm)),
+      priceXlm: Number(priceXlm.toPrecision(14)),
       amountRylo: Number(fixed7(amountRylo)),
       maxXlm: Number(fixed7(priceXlm * amountRylo)),
     };
