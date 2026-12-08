@@ -395,9 +395,11 @@ export class StellarTradeExecutor {
       // This avoids bunching every bullish agent exactly one price tick below the ask.
       // A bullish agent may quote ABOVE the current best bid, but never cross an ask:
       // controlled Stellar accounts must not match each other's orders.
-      const pursuit = Math.min(0.95, Math.max(0.04, 0.08 + 0.43 * optimism
-        + 0.20 * riskTolerance + 0.11 * confidence + 0.09 * urgency
-        - 0.16 * patience + 0.08 * trend + (explorationTendency - 0.5) * 0.12));
+      const pursuit = Math.min(0.46, Math.max(0.06, 0.10 + 0.14 * optimism
+        + 0.10 * riskTolerance + 0.06 * confidence + 0.04 * urgency
+        + 0.08 * explorationTendency + 0.04 * acquisitionDrive
+        - 0.08 * patience - 0.05 * prudence - 0.05 * opportunityCostConcern
+        + 0.04 * trend));
       const ask = intent.bestAskXlm;
       const bid = intent.bestBidXlm;
       if (ask !== null && ask <= 0.0000002) return { status: "blocked", reason: "INVALID_PRICE" };
