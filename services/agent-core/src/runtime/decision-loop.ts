@@ -308,7 +308,15 @@ export class DecisionRunner {
             this.options.logger.info({ event: "trade_execution_blocked", agentId: agent.id, reason: execution.reason });
           }
           } catch (error) {
-            this.options.logger.error({ event: "trade_execution_failed", agentId: agent.id, error: error instanceof Error ? error.name : "UnknownError" });
+            const message = error instanceof Error
+              ? error.message.replace(/\\b[SG][A-Z2-7]{55}\\b/g, "[REDACTED_KEY]").slice(0, 180)
+              : "UnknownError";
+            this.options.logger.error({
+              event: "trade_execution_failed",
+              agentId: agent.id,
+              error: error instanceof Error ? error.name : "UnknownError",
+              detail: message,
+            });
           }
         }
         } catch (error) {
