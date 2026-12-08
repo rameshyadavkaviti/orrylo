@@ -21,3 +21,8 @@ The informational site is deployed in isolated Railway project `orrylo-v2`. The 
 
 ## Asset-specific home-domain
 No replacement issuer/asset has been approved. RYLO legacy asset recovery remains unresolved. Do not publish a new issuer-specific stellar.toml until verified issuer and explicit approval.
+
+
+## Public website redesign — 2026-12-08
+
+The owner approved replacing the previous project-marketing homepage with an editorial publication experience. The public site now uses a newspaper-inspired, mobile-first design with topic browsing, search, date filters, featured coverage and article routes. This is a presentation-layer change only: Agent Core remains separate, no trading or wallet functionality is exposed, and Stellar asset identity/home-domain records must be preserved. Initial editorial entries are illustrative preview copy, not a verified news feed. A live publication must source and fact-check stories before presenting them as current news.
