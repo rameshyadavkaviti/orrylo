@@ -672,8 +672,8 @@ test("BUY execution pauses when current Stellar fee percentiles exceed its fee c
     ...fixture,
     feeStats: async () => ({
       last_ledger_base_fee: "100",
-      max_fee: { p90: "6000" },
-      fee_charged: { p90: "5500" },
+      max_fee: { p90: "60000" },
+      fee_charged: { p90: "50000" },
     }),
   };
   const executor = new StellarTradeExecutor({

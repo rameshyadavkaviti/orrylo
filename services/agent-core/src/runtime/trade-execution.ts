@@ -20,7 +20,7 @@ type AccountOffer = { id: string; selling: OrderAsset; buying: OrderAsset; amoun
 
 type RationalPrice = { n: number; d: number };
 
-const MAX_CLASSIC_FEE_STROOPS = 5_000;
+const MAX_CLASSIC_FEE_STROOPS = 50_000;
 
 async function recommendedClassicFee(server: TradeServer, timeoutMs?: number): Promise<number> {
   if (server.feeStats) {
