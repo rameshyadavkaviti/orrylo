@@ -38,14 +38,12 @@ test("requires explicit risk and related-wallet controls for live market executi
     ...validEnv,
     ORRYLO_EXECUTION_ENABLED: "true",
     ORRYLO_EXECUTION_MAX_TRADE_XLM: "0.1",
-    ORRYLO_EXECUTION_DAILY_CAP_XLM: "0.5",
     ORRYLO_EXECUTION_MIN_FREE_XLM: "2",
     ORRYLO_EXECUTION_MAX_BUY_PRICE_XLM: "0.1",
     ORRYLO_RELATED_PUBLIC_KEYS: "GCZCQZBSMZJTMTIHBDIAQM6BQMZ4P5QVPQ7UGNF5YKLPPEXD7EVEPBCH",
   });
   assert.equal(config.executionEnabled, true);
   assert.equal(config.executionMaxTradeXlm, 0.1);
-  assert.equal(config.executionDailyCapXlm, 0.5);
 });
 
 test("validates port, version, intervals, and key lengths", () => {
@@ -114,7 +112,7 @@ test("serialized errors never contain secret environment values", () => {
 });
 
 
-test("minimum live order notional must not exceed per-order trade cap",()=>{
+test("minimum live order notional must not exceed per-order trade cap without a daily cap",()=>{
   assert.throws(()=>loadConfig({
     ...validEnv,ORRYLO_EXECUTION_ENABLED:"true",
     ORRYLO_EXECUTION_MAX_TRADE_XLM:"0.1",
