@@ -144,7 +144,7 @@ test("existing open offers do not block a new buy request", async () => {
 });
 
 
-test("a full RYLO/XLM offer book atomically replaces the oldest offer", async () => {
+test("a full RYLO/XLM offer book blocks replacement without cancelling a standing offer", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const buy = { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer };
@@ -158,16 +158,11 @@ test("a full RYLO/XLM offer book atomically replaces the oldest offer", async ()
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
     referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0,
   }, wallet);
-  assert.equal(result.status, "submitted");
-  assert.equal(submitted.length, 1);
-  assert.equal(submitted[0]!.operations.length, 2);
-  assert.equal(submitted[0]!.operations[0]!.type, "manageSellOffer");
-  assert.equal(String(submitted[0]!.operations[0]!.offerId), "1");
-  assert.equal(Number(submitted[0]!.operations[0]!.amount), 0);
-  assert.equal(submitted[0]!.operations[1]!.type, "manageBuyOffer");
+  assert.deepEqual(result, { status: "blocked", reason: "OPEN_OFFER_CAP" });
+  assert.equal(submitted.length, 0);
 });
 
-test("replacement releases only the remaining value of a recent open offer from the daily cap", async () => {
+test("a full offer book does not auto-cancel to make room for a new decision", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const native = { asset_type: "native" };
@@ -184,9 +179,8 @@ test("replacement releases only the remaining value of a recent open offer from 
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
     referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0.5,
   }, wallet);
-  assert.equal(result.status, "submitted");
-  assert.equal(submitted.length, 1);
-  assert.equal(submitted[0]!.operations.length, 2);
+  assert.deepEqual(result, { status: "blocked", reason: "OPEN_OFFER_CAP" });
+  assert.equal(submitted.length, 0);
 });
 
 test("keeps eight standing bids indefinitely, regardless of age", async () => {
@@ -249,7 +243,7 @@ test("excess offers with missing timestamps are trimmed by oldest offer ID", asy
   assert.equal(String(submitted[0]!.operations[0]!.offerId), "10");
 });
 
-test("buy execution replaces an old offer when the eight-offer limit is reached", async () => {
+test("buy execution never cancels an existing offer merely to reach the offer cap", async () => {
   const wallet = Keypair.random();
   const native = { asset_type: "native" };
   const rylo = { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer };
@@ -264,12 +258,13 @@ test("buy execution replaces an old offer when the eight-offer limit is reached"
       action:"buy", publicKey:wallet.publicKey(), bestAskXlm:0.1,bestBidXlm:null,
       referencePriceXlm:0.1,confidence:0.5,urgency:0.2,dailyCommittedXlm:0,
     },wallet);
-    assert.equal(result.status,"submitted");
-    assert.equal(submitted.length,1);
-    assert.equal(submitted[0]!.operations.length,count===7?1:2);
-    if (count === 8) {
-      assert.equal(submitted[0]!.operations[0]!.type, "manageSellOffer");
-      assert.equal(submitted[0]!.operations[1]!.type, "manageBuyOffer");
+    if (count === 7) {
+      assert.equal(result.status, "submitted");
+      assert.equal(submitted.length, 1);
+      assert.equal(submitted[0]!.operations.length, 1);
+    } else {
+      assert.deepEqual(result, { status: "blocked", reason: "OPEN_OFFER_CAP" });
+      assert.equal(submitted.length, 0);
     }
   }
 });
