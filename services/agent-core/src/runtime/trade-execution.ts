@@ -351,7 +351,7 @@ export class StellarTradeExecutor {
       // This avoids bunching every bullish agent exactly one price tick below the ask.
       // A bullish agent may quote ABOVE the current best bid, but never cross an ask:
       // controlled Stellar accounts must not match each other's orders.
-      const agentQuoteStyle = stableUnit(publicKey);
+      const agentQuoteStyle = stableUnit(intent.publicKey);
       const pursuit = Math.min(0.95, Math.max(0.04, 0.08 + 0.43 * optimism
         + 0.20 * riskTolerance + 0.11 * confidence + 0.09 * urgency
         - 0.16 * patience + 0.08 * trend + (agentQuoteStyle - 0.5) * 0.18));
@@ -387,7 +387,7 @@ export class StellarTradeExecutor {
       // An agent can ask above its reference when conviction/prudence justify it,
       // or voluntarily accept less when liquidity needs are high. Never force a sale
       // below a presumed acquisition cost (which is unknown until fills reconcile).
-      const agentQuoteStyle = stableUnit(publicKey);
+      const agentQuoteStyle = stableUnit(intent.publicKey);
       const subjective = valuationAnchor * (0.91 + 0.20 * patience
         + 0.09 * (1 - riskTolerance) + 0.06 * optimism + 0.08 * trend
         - 0.06 * urgency - 0.04 * confidence + (agentQuoteStyle - 0.5) * 0.08);
