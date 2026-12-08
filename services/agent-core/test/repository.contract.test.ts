@@ -9,7 +9,7 @@ import type { Pool } from "pg";
 import { createInitialState } from "../src/evolution/evolve.js";
 import type { AgentEvent } from "../src/evolution/types.js";
 import { deriveCognitiveSeed } from "../src/identity/derive-seed.js";
-import { InMemoryAgentRepository, PostgresAgentRepository, RepositoryConflict } from "../src/db/repository.js";
+import { InMemoryAgentRepository, PostgresAgentRepository } from "../src/db/repository.js";
 
 const publicKey = Keypair.fromRawEd25519Seed(createHash("sha256").update("repo-agent").digest()).publicKey();
 const seed = deriveCognitiveSeed("repository-test-master-".repeat(2), publicKey, 1);
@@ -39,7 +39,7 @@ test("migration defines versioned separate stores and uniqueness constraints", a
   assert.match(sql, /public_key\s+TEXT\s+NOT NULL\s+UNIQUE/i);
 });
 
-test("enrollment is idempotent and aliases/public keys remain unique", async () => {
+test("enrollment is idempotent and new wallets can claim stale aliases", async () => {
   const repository = new InMemoryAgentRepository();
   const first = await repository.enroll(agentInput());
   const again = await repository.enroll(agentInput());
@@ -47,8 +47,12 @@ test("enrollment is idempotent and aliases/public keys remain unique", async () 
   assert.equal((await repository.list()).length, 1);
 
   const otherKey = Keypair.random().publicKey();
-  await assert.rejects(() => repository.enroll(agentInput("ALPHA", otherKey)), (error: unknown) =>
-    error instanceof RepositoryConflict && error.code === "ALIAS_CONFLICT");
+  const replacement = await repository.enroll(agentInput("ALPHA", otherKey));
+  assert.notEqual(replacement.id, first.id);
+  assert.equal(replacement.configured, true);
+  assert.equal((await repository.get(publicKey))?.configured, false);
+  assert.match((await repository.get(publicKey))?.alias ?? "", /^__RETIRED__/);
+  assert.equal((await repository.list()).filter((agent) => agent.alias === "ALPHA").length, 1);
 });
 
 test("accepts strictly ordered events and duplicate payloads evolve only once", async () => {
