@@ -72,7 +72,7 @@ test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageBuyOffer");
-  assert.ok(Number(submitted[0]?.operations[0]?.price) < 0.1);
+  assert.ok(Number(submitted[0]?.operations[0]?.price) > 10, "BUY ledger price is RYLO per XLM, the reciprocal of XLM/RYLO");
   assert.ok(Number(result.maxXlm) <= 0.1);
 });
 
@@ -93,6 +93,30 @@ test("micro-price BUY rounds up to the minimum viable notional without exceeding
   assert.ok(result.amountRylo > 0);
   assert.ok(result.maxXlm >= 0.0001);
   assert.ok(result.maxXlm <= 0.00011);
+});
+
+test("wallet identity produces distinct non-crossing BUY quote positions", async () => {
+  const wallets = Array.from({ length: 12 }, () => Keypair.random());
+  const prices: number[] = [];
+  for (const wallet of wallets) {
+    const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+    const executor = new StellarTradeExecutor({
+      server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
+      maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+    });
+    const result = await executor.execute({
+      action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
+      referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
+      confidence: 0.8, urgency: 0.5, riskTolerance: 0.8, optimism: 0.8, patience: 0.2,
+    }, wallet);
+    assert.equal(result.status, "submitted");
+    if (result.status === "submitted") {
+      const ledgerPrice = Number(submitted[0]!.operations[0]!.price);
+      assert.ok(ledgerPrice > 1 / 0.0000028, "BUY offer must remain below the live ask after inversion");
+      prices.push(result.priceXlm);
+    }
+  }
+  assert.ok(new Set(prices).size > 1, "Wallet-specific stable traits should prevent one shared quote");
 });
 
 test("sell execution requires holdings and places an ask above the best bid", async () => {

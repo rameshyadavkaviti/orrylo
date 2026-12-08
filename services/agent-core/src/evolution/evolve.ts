@@ -302,7 +302,9 @@ export function evolveAgent(seed: CognitiveSeed, currentInput: AgentState, memor
     0.45,
     1.6,
   );
-  const currentPrice = optionalNumber(event.context, "marketPriceXlm") ?? optionalNumber(event.context, "bestAskXlm");
+  const currentPrice = optionalNumber(event.context, "marketPriceXlm")
+    ?? optionalNumber(event.context, "bestAskXlm")
+    ?? optionalNumber(event.context, "bestBidXlm");
   const anchorGap = currentPrice && currentPrice > 0
     ? clamp((current.referenceLearning.priceAnchorXlm - currentPrice) / current.referenceLearning.priceAnchorXlm, -1, 1)
     : 0;
@@ -371,7 +373,15 @@ export function evolveAgent(seed: CognitiveSeed, currentInput: AgentState, memor
     : 1;
 
   const observedPrice = currentPrice && currentPrice > 0 ? currentPrice : current.referenceLearning.priceAnchorXlm;
-  const anchorDelta = bounded(effectiveLearningRate * 0.2 * (observedPrice - current.referenceLearning.priceAnchorXlm), 0.01);
+  const priorAnchor = current.referenceLearning.priceAnchorXlm;
+  const anchorRatio = Math.max(priorAnchor / observedPrice, observedPrice / priorAnchor);
+  // 0.1 XLM was a legacy bootstrap value, not a verified acquisition cost.
+  // When the live market is orders of magnitude away, replace that stale
+  // placeholder immediately; otherwise learn gradually in log-price space.
+  const learnedPriceAnchorXlm = anchorRatio >= 100
+    ? observedPrice
+    : priorAnchor * Math.exp(clamp(effectiveLearningRate * 0.2, 0.005, 0.03)
+      * Math.log(observedPrice / priorAnchor));
   const expectedRewardDelta = outcomeReward === undefined
     ? 0
     : bounded(effectiveLearningRate * predictionError, seed.plasticity.learnedPriorPerEpisode);
@@ -417,7 +427,7 @@ export function evolveAgent(seed: CognitiveSeed, currentInput: AgentState, memor
       contextHabits: boundedHabits,
     },
     referenceLearning: {
-      priceAnchorXlm: Math.max(0.0000001, round(current.referenceLearning.priceAnchorXlm + anchorDelta)),
+      priceAnchorXlm: Math.max(0.0000001, round(learnedPriceAnchorXlm)),
       expectedReward: round(clamp(current.referenceLearning.expectedReward + expectedRewardDelta, -1, 1)),
     },
     selfModel: nextSelfModel,

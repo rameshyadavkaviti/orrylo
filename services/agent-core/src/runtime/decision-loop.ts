@@ -214,6 +214,9 @@ export class DecisionRunner {
           source: "horizon_mainnet",
           context: {
             ...snapshot.context,
+            marketPriceXlm: snapshot.context.bestBidXlm !== null && snapshot.context.bestAskXlm !== null
+              ? (snapshot.context.bestBidXlm + snapshot.context.bestAskXlm) / 2
+              : snapshot.context.bestAskXlm ?? snapshot.context.bestBidXlm ?? this.options.referencePriceXlm ?? 0.1,
             ...(portfolio ? {
               nativeBalanceXlm: portfolio.nativeBalanceXlm,
               ryloBalance: portfolio.ryloBalance,
