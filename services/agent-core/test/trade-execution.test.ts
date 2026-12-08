@@ -28,7 +28,22 @@ function server(
   };
 }
 
-test("rolling daily cap blocks further orders once the agent budget is consumed", async () => {\n  const wallet = Keypair.random();\n  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];\n  const executor = new StellarTradeExecutor({\n    server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,\n    maxTradeXlm: 0.1, dailyCapXlm: 0.5, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,\n  });\n  const result = await executor.execute({\n    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,\n    referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0.5,\n  }, wallet);\n  assert.deepEqual(result, { status: "blocked", reason: "DAILY_CAP" });\n  assert.equal(submitted.length, 0);\n});\n\ntest("buy execution creates a bounded non-crossing RYLO bid", async () => {
+test("rolling daily cap blocks further orders once the agent budget is consumed", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const executor = new StellarTradeExecutor({
+    server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, dailyCapXlm: 0.5, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const result = await executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
+    referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0.5,
+  }, wallet);
+  assert.deepEqual(result, { status: "blocked", reason: "DAILY_CAP" });
+  assert.equal(submitted.length, 0);
+});
+
+test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const executor = new StellarTradeExecutor({
