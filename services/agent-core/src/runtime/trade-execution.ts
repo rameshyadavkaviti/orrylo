@@ -26,8 +26,10 @@ async function recommendedClassicFee(server: TradeServer, timeoutMs: number): Pr
   if (server.feeStats) {
     try {
       const stats = await withReadTimeout(server.feeStats(), "HORIZON_FEE_STATS_TIMEOUT", timeoutMs);
-      const percentile = Number(stats.max_fee?.p90 ?? stats.fee_charged?.p90 ?? 0);
-      const base = Number(stats.last_ledger_base_fee ?? BASE_FEE);
+      const percentileValue = Number(stats.max_fee?.p90 ?? stats.fee_charged?.p90 ?? 0);
+      const baseValue = Number(stats.last_ledger_base_fee ?? BASE_FEE);
+      const percentile = Number.isFinite(percentileValue) && percentileValue > 0 ? percentileValue : 0;
+      const base = Number.isFinite(baseValue) && baseValue > 0 ? baseValue : Number(BASE_FEE);
       return Math.max(Number(BASE_FEE), Math.ceil(base * 1.5), Math.ceil(percentile * 1.25));
     } catch {
       // Fall back to an elevated base fee if fee statistics are temporarily unavailable.
