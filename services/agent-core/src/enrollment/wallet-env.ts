@@ -42,7 +42,7 @@ export function verifyWalletCandidate(alias: string, publicKey: string, secretKe
   }
 }
 
-export function discoverWallets(env: Env, prefix = "ORRYLO_AGENT_"): WalletDiscovery {
+export function discoverWallets(env: Env, prefix = "AGENT_"): WalletDiscovery {
   const grouped = new Map<string, { publicKey?: string; secretKey?: string }>();
   const issues: WalletIssue[] = [];
 
