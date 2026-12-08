@@ -25,3 +25,8 @@ The editorial website is separate from Agent Core and market execution. It does 
 ## Open research questions
 
 Longitudinal external validation, live fill attribution and trading share, legal disclosures, beneficial-owner reconciliation and independent on-chain performance verification remain open.
+
+
+## Visual identity update — RYLO palette
+
+The editorial website retains its newspaper-inspired layout and serif typography, but its color system follows the RYLO mark: near-black canvas, charcoal/plum surfaces, rose-pink and magenta accents, and soft pink highlights. The previous teal-and-cream palette is retired.
