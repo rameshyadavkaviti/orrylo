@@ -317,7 +317,12 @@ export class StellarTradeExecutor {
     const nativeBalance = number(native?.balance);
     const nativeLiabilities = number(native?.selling_liabilities);
     const minimumReserve = 0.5 * (2 + number(account.subentry_count));
-    const freeXlm = nativeBalance - nativeLiabilities + releasedXlm - minimumReserve - this.options.minFreeXlm;
+    // A new offer creates one additional subentry. Reserve its 0.5 XLM
+    // and the base fee before allocating discretionary BUY capital.
+    const newOfferReserveXlm = 0.5;
+    const estimatedFeeXlm = Number(BASE_FEE) / 10_000_000;
+    const freeXlm = nativeBalance - nativeLiabilities + releasedXlm - minimumReserve
+      - this.options.minFreeXlm - newOfferReserveXlm - estimatedFeeXlm;
     // BUY orders sell/lock XLM; SELL orders sell/lock RYLO. The discretionary
     // XLM purchase buffer must never prevent a solvent RYLO seller from quoting.
     // A new SELL offer still needs an extra Stellar subentry reserve and fees.
@@ -483,6 +488,12 @@ export class StellarTradeExecutor {
       amountRylo = minimumEconomicAmount;
     }
     const fee = String(Math.max(Number(BASE_FEE), await withReadTimeout(server.fetchBaseFee(), "HORIZON_FEE_TIMEOUT", this.options.requestTimeoutMs)));
+    if (intent.action === "buy") {
+      const actualFeeXlm = Number(fee) / 10_000_000;
+      const remainingXlm = nativeBalance - nativeLiabilities - minimumReserve - this.options.minFreeXlm
+        - newOfferReserveXlm - actualFeeXlm - amountRylo * priceXlm;
+      if (remainingXlm < -0.00000001) return { status: "blocked", reason: "FREE_RESERVE" };
+    }
     if (intent.action === "sell") {
       const feeXlm = Number(fee) / 10_000_000;
       const xlmAfterExistingLiabilitiesAndReserve = nativeBalance - nativeLiabilities - minimumReserve;
