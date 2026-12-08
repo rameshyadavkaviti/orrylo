@@ -26,7 +26,9 @@ async function recommendedClassicFee(server: TradeServer, timeoutMs?: number): P
   if (server.feeStats) {
     try {
       const stats = await withReadTimeout(server.feeStats(), "HORIZON_FEE_STATS_TIMEOUT", timeoutMs);
-      const percentileValue = Number(stats.max_fee?.p90 ?? stats.fee_charged?.p90 ?? 0);
+      // Fee charged reflects actual inclusion cost; max_fee is only the users' bid ceiling
+      // and can be an extreme outlier that would unnecessarily halt all agents.
+      const percentileValue = Number(stats.fee_charged?.p90 ?? stats.max_fee?.p90 ?? 0);
       const baseValue = Number(stats.last_ledger_base_fee ?? BASE_FEE);
       const percentile = Number.isFinite(percentileValue) && percentileValue > 0 ? percentileValue : 0;
       const base = Number.isFinite(baseValue) && baseValue > 0 ? baseValue : Number(BASE_FEE);
