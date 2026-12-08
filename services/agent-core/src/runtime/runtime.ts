@@ -95,11 +95,23 @@ export async function startRuntime(options: {
     executionEnabled: config.claimExecutionEnabled,
     logger,
   });
-  const runDecisionCycle = async () => {
-    if (config.claimableObservationEnabled) await claimRunner.run();
-    await decisionRunner.run();
-  };
-  const decisionLoop = new EnrollmentLoop(config.decisionIntervalMs, runDecisionCycle, (error) => {
+  // Claimable-balance discovery is an auxiliary workflow. It must never sit
+  // in front of the agents' decision cycle: Horizon pagination or a claim
+  // transaction can be slow, while market decisions must keep their cadence.
+  const claimableLoop = new EnrollmentLoop(config.decisionIntervalMs, async () => {
+    await claimRunner.run();
+  }, (error) => {
+    logger.error({ event: "claimable_cycle_failed", error: error instanceof Error ? error.name : "UnknownError" });
+  });
+  if (config.claimableObservationEnabled && !config.paused) {
+    claimableLoop.start();
+    void claimableLoop.tick().catch((error) => {
+      logger.error({ event: "initial_claimable_cycle_failed", error: error instanceof Error ? error.name : "UnknownError" });
+    });
+  }
+
+  // The core decision loop has no dependency on claimable-balance reads.
+  const decisionLoop = new EnrollmentLoop(config.decisionIntervalMs, () => decisionRunner.run().then(() => undefined), (error) => {
     logger.error({ event: "decision_cycle_failed", error: error instanceof Error ? error.name : "UnknownError" });
   });
   if (config.decisionEnabled && !config.paused) {
@@ -179,6 +191,7 @@ export async function startRuntime(options: {
       stopped = true;
       loop.stop();
       decisionLoop.stop();
+      claimableLoop.stop();
       maintenanceLoop.stop();
       await server.close();
       await repository.close();
