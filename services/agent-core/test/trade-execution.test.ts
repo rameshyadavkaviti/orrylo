@@ -664,6 +664,31 @@ test("BUY reserve calculation includes Stellar-sponsored subentries", async () =
   assert.equal(submitted.length, 0);
 });
 
+test("BUY execution pauses when current Stellar fee percentiles exceed its fee ceiling", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const fixture = server(wallet, submitted);
+  const congested = {
+    ...fixture,
+    feeStats: async () => ({
+      last_ledger_base_fee: "100",
+      max_fee: { p90: "6000" },
+      fee_charged: { p90: "5500" },
+    }),
+  };
+  const executor = new StellarTradeExecutor({
+    server: congested, ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const result = await executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestBidXlm: 0.09, bestAskXlm: 0.1,
+    referencePriceXlm: 0.1, confidence: 0.8, urgency: 0.7,
+    riskTolerance: 0.8, optimism: 0.8, patience: 0.2,
+  }, wallet);
+  assert.deepEqual(result, { status: "blocked", reason: "FEE_RESERVE" });
+  assert.equal(submitted.length, 0);
+});
+
 test("sell execution uses RYLO holdings even if discretionary free XLM is below 2", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];

@@ -20,6 +20,25 @@ type AccountOffer = { id: string; selling: OrderAsset; buying: OrderAsset; amoun
 
 type RationalPrice = { n: number; d: number };
 
+const MAX_CLASSIC_FEE_STROOPS = 5_000;
+
+async function recommendedClassicFee(server: TradeServer, timeoutMs: number): Promise<number> {
+  if (server.feeStats) {
+    try {
+      const stats = await withReadTimeout(server.feeStats(), "HORIZON_FEE_STATS_TIMEOUT", timeoutMs);
+      const percentileValue = Number(stats.max_fee?.p90 ?? stats.fee_charged?.p90 ?? 0);
+      const baseValue = Number(stats.last_ledger_base_fee ?? BASE_FEE);
+      const percentile = Number.isFinite(percentileValue) && percentileValue > 0 ? percentileValue : 0;
+      const base = Number.isFinite(baseValue) && baseValue > 0 ? baseValue : Number(BASE_FEE);
+      return Math.max(Number(BASE_FEE), Math.ceil(base * 1.5), Math.ceil(percentile * 1.25));
+    } catch {
+      // Fall back to an elevated base fee if fee statistics are temporarily unavailable.
+    }
+  }
+  const base = await withReadTimeout(server.fetchBaseFee(), "HORIZON_FEE_TIMEOUT", timeoutMs);
+  return Math.max(Number(BASE_FEE), Math.ceil(base * 3));
+}
+
 const MAX_PRICE_COMPONENT = 2_147_483_647;
 const gcd = (a: number, b: number): number => {
   let x = Math.abs(a), y = Math.abs(b);
@@ -46,6 +65,11 @@ export interface ConfirmedMarketQuote {
 interface TradeServer {
   loadAccount(publicKey: string): Promise<LoadedAccount>;
   fetchBaseFee(): Promise<number>;
+  feeStats?(): Promise<{
+    last_ledger_base_fee?: string;
+    max_fee?: { p90?: string; p95?: string };
+    fee_charged?: { p90?: string; p95?: string };
+  }>;
   offers(): {
     forAccount(publicKey: string): {
       limit(value: number): { call(): Promise<{ records: unknown[] }> };
@@ -249,11 +273,12 @@ export class StellarTradeExecutor {
       this.lastSweep.set(publicKey, now);
       return { status: "noop", removed: 0 };
     }
-    const [account, baseFee] = await Promise.all([
+    const [account, feeStroops] = await Promise.all([
       withReadTimeout(server.loadAccount(publicKey), "HORIZON_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
-      withReadTimeout(server.fetchBaseFee(), "HORIZON_FEE_TIMEOUT", this.options.requestTimeoutMs),
+      recommendedClassicFee(server, this.options.requestTimeoutMs),
     ]);
-    const fee = String(Math.max(Number(BASE_FEE), baseFee));
+    if (feeStroops > MAX_CLASSIC_FEE_STROOPS) return { status: "blocked", removed: 0, reason: "FEE_RESERVE" };
+    const fee = String(feeStroops);
     const native = account.balances.find((item) => item.asset_type === "native");
     const reserve = 0.5 * (2 + number(account.subentry_count));
     if (number(native?.balance) - reserve < (Number(fee) * cancel.length) / 10_000_000) {
@@ -298,10 +323,12 @@ export class StellarTradeExecutor {
   private async executeUnlocked(intent: TradeExecutionIntent, signer: Keypair): Promise<TradeExecutionResult> {
     if (signer.publicKey() !== intent.publicKey) return { status: "blocked", reason: "SIGNER_MISMATCH" };
     const server = this.server();
-    const [account, open] = await Promise.all([
+    const [account, open, feeStroops] = await Promise.all([
       withReadTimeout(server.loadAccount(intent.publicKey), "HORIZON_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
       withReadTimeout(server.offers().forAccount(intent.publicKey).limit(200).call(), "HORIZON_OFFERS_TIMEOUT", this.options.requestTimeoutMs),
+      recommendedClassicFee(server, this.options.requestTimeoutMs),
     ]);
+    if (feeStroops > MAX_CLASSIC_FEE_STROOPS) return { status: "blocked", reason: "FEE_RESERVE" };
     const currentOffers = this.relevantOffers(open.records);
     // Reaching the offer cap does not authorize an automatic cancel-and-replace.
     // The agent's independent maintenance review may retire offers on a later
@@ -323,7 +350,7 @@ export class StellarTradeExecutor {
     // A new offer creates one additional subentry. Reserve its 0.5 XLM
     // and the base fee before allocating discretionary BUY capital.
     const newOfferReserveXlm = 0.5;
-    const estimatedFeeXlm = Number(BASE_FEE) / 10_000_000;
+    const estimatedFeeXlm = feeStroops / 10_000_000;
     const freeXlm = nativeBalance - nativeLiabilities + releasedXlm - minimumReserve
       - this.options.minFreeXlm - newOfferReserveXlm - estimatedFeeXlm;
     // BUY orders sell/lock XLM; SELL orders sell/lock RYLO. The discretionary
@@ -490,9 +517,9 @@ export class StellarTradeExecutor {
       }
       amountRylo = minimumEconomicAmount;
     }
-    const fee = String(Math.max(Number(BASE_FEE), await withReadTimeout(server.fetchBaseFee(), "HORIZON_FEE_TIMEOUT", this.options.requestTimeoutMs)));
+    const fee = String(feeStroops);
     if (intent.action === "buy") {
-      const actualFeeXlm = Number(fee) / 10_000_000;
+      const actualFeeXlm = feeStroops / 10_000_000;
       const remainingXlm = nativeBalance - nativeLiabilities - minimumReserve - this.options.minFreeXlm
         - newOfferReserveXlm - actualFeeXlm - amountRylo * priceXlm;
       if (remainingXlm < -0.00000001) return { status: "blocked", reason: "FREE_RESERVE" };
