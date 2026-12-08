@@ -127,7 +127,7 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
   assert.ok(new Set(prices).size > 1, "Wallet-specific stable traits should prevent one shared quote");
 });
 
-test("90 concurrent agents receive distinct rational quotes without crossing the market", async () => {
+test("90 distinct cognitive profiles produce distinct high-precision BUY quotes", async () => {
   const wallets = Array.from({ length: 90 }, () => Keypair.random());
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const mockServer = {
@@ -153,17 +153,22 @@ test("90 concurrent agents receive distinct rational quotes without crossing the
     action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000028, bestBidXlm: 0.0000020,
     referencePriceXlm: 0.0000024, learnedPriceAnchorXlm: 0.0000024,
     confidence: 0.45 + (index % 10) * 0.05, urgency: 0.2 + (index % 7) * 0.1,
-    riskTolerance: (index % 9) / 8, optimism: (index % 11) / 10, patience: (index % 8) / 7,
-    scarcityExpectation: (index % 6) / 5,
+    riskTolerance: ((index * 37) % 89) / 88, optimism: ((index * 19) % 89) / 88,
+    patience: ((index * 23) % 89) / 88, scarcityExpectation: ((index * 31) % 89) / 88,
+    prudence: ((index * 29) % 89) / 88, novelty: ((index * 41) % 89) / 88,
+    opportunityCostConcern: ((index * 43) % 89) / 88, ownershipAttachment: ((index * 47) % 89) / 88,
+    aspirationGapSensitivity: ((index * 53) % 89) / 88, regretSensitivity: ((index * 59) % 89) / 88,
+    explorationTendency: ((index * 61) % 89) / 88, acquisitionDrive: ((index * 67) % 89) / 88,
+    lossSensitivity: ((index * 71) % 89) / 88,
   }, wallet)));
   assert.equal(results.filter((result) => result.status === "submitted").length, 90);
   const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
   assert.equal(new Set(prices).size, 90, "price reservations should prevent same-cycle duplicate quotes");
-  assert.ok(prices.every((price) => price < 0.0000028 && price > 0.0000020));
+  assert.ok(prices.every((price) => price < 0.0000024 && price > 0.0000020));
   assert.equal(submitted.length, 90);
 });
 
-test("same-cycle BUY and SELL quotes from controlled agents cannot cross each other", async () => {
+test("independent BUY and SELL quotes stay on opposite sides of the market midpoint", async () => {
   const buyWallet = Keypair.random();
   const sellWallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
@@ -190,17 +195,19 @@ test("same-cycle BUY and SELL quotes from controlled agents cannot cross each ot
   const buy = await executor.execute({
     action: "buy", publicKey: buyWallet.publicKey(), ...market,
     learnedPriceAnchorXlm: market.referencePriceXlm, confidence: 0.8, urgency: 0.6,
-    riskTolerance: 0.9, optimism: 0.9, patience: 0.1,
+    riskTolerance: 0.9, optimism: 0.9, patience: 0.1, explorationTendency: 0.8,
   }, buyWallet);
   const sell = await executor.execute({
     action: "sell", publicKey: sellWallet.publicKey(), ...market,
     learnedPriceAnchorXlm: market.referencePriceXlm, confidence: 0.6, urgency: 0.2,
-    riskTolerance: 0.2, optimism: 0.4, patience: 0.9,
+    riskTolerance: 0.2, optimism: 0.4, patience: 0.9, prudence: 0.9,
+    ownershipAttachment: 0.9, regretSensitivity: 0.8,
   }, sellWallet);
   assert.equal(buy.status, "submitted");
   assert.equal(sell.status, "submitted");
   if (buy.status === "submitted" && sell.status === "submitted") {
-    assert.ok(buy.priceXlm < sell.priceXlm, "reserved BUY and SELL quotes must remain non-crossing");
+    assert.ok(buy.priceXlm < 0.0000024);
+    assert.ok(sell.priceXlm > 0.0000024);
   }
 });
 
