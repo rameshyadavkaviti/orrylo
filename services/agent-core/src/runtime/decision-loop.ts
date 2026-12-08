@@ -208,6 +208,7 @@ export class DecisionRunner {
             this.options.logger.error({
               event: "portfolio_inspection_unavailable",
               agentId: agent.id,
+              action: intent.action,
               error: error instanceof Error ? error.name : "UnknownError",
             });
           }
