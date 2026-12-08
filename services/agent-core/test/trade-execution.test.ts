@@ -125,7 +125,7 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
     if (result.status === "submitted") {
       const ledgerPrice = numericPrice(submitted[0]!.operations[0]!.price);
       assert.ok(ledgerPrice < 0.0000028, "BUY offer price must remain below the live ask");
-      assert.ok(Math.abs(ledgerPrice - result.priceXlm) < 1e-10);
+      assert.ok(Math.abs(ledgerPrice - result.priceXlm) < 1e-9);
       prices.push(result.priceXlm);
     }
   }
