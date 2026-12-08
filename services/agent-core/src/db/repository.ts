@@ -39,6 +39,8 @@ function priceProfile(seed: CognitiveSeed | undefined, state: AgentState): NonNu
       + 0.30 * (seed?.inhibitors.opportunityCostConcern ?? 0.5)
       + 0.30 * (seed?.referencePoints.ownershipAttachment ?? 0.5)),
     scarcityExpectation: clamp01(state.learnedPriors.scarcityExpectation),
+    autonomy: clamp01(seed?.values.autonomy ?? 0.5),
+    fairness: clamp01(seed?.values.fairness ?? 0.5),
     prudence: clamp01(seed?.values.prudence ?? 0.5),
     novelty: clamp01(seed?.values.novelty ?? 0.5),
     opportunityCostConcern: clamp01(seed?.inhibitors.opportunityCostConcern ?? 0.5),
