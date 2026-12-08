@@ -60,7 +60,6 @@ export async function startRuntime(options: {
     ryloIssuer: config.ryloIssuer,
     maxTradeXlm: config.executionMaxTradeXlm,
     minOrderXlm: config.executionMinOrderXlm,
-    dailyCapXlm: config.executionDailyCapXlm,
     minFreeXlm: config.executionMinFreeXlm,
     maxBuyPriceXlm: config.executionMaxBuyPriceXlm,
     maxOpenOffers: config.executionMaxOpenOffers,
