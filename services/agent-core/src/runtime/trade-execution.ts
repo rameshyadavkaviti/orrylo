@@ -474,7 +474,7 @@ export class StellarTradeExecutor {
       // XLM/RYLO for risk checks and human-readable execution records.
       operation = Operation.manageBuyOffer({
         selling: Asset.native(), buying: this.rylo, buyAmount: fixed7(amountRylo),
-        price: { n: priceRational.d, d: priceRational.n },
+        price: { n: priceRational.n, d: priceRational.d },
       });
     } else {
       const availableRylo = number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo;
