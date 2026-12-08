@@ -48,12 +48,13 @@ export interface TradeExecutionIntent {
   marketPriceChange?: number;
   confidence: number;
   urgency: number;
-  dailyCommittedXlm: number;
+  /** Legacy input retained for compatibility; daily execution history is not a trade limit. */
+  dailyCommittedXlm?: number;
 }
 
 export type TradeExecutionResult =
   | { status: "submitted"; hash: string; action: "buy" | "sell"; priceXlm: number; amountRylo: number; maxXlm: number }
-  | { status: "blocked"; reason: "FREE_RESERVE" | "NO_RYLO" | "INVALID_PRICE" | "SIGNER_MISMATCH" | "OPEN_OFFER_CAP" | "MIN_ORDER_NOTIONAL" | "DUST_ORDER" | "FEE_RESERVE" | "DAILY_CAP" };
+  | { status: "blocked"; reason: "FREE_RESERVE" | "NO_RYLO" | "INVALID_PRICE" | "SIGNER_MISMATCH" | "OPEN_OFFER_CAP" | "MIN_ORDER_NOTIONAL" | "DUST_ORDER" | "FEE_RESERVE" };
 
 const fixed7 = (value: number): string => value.toFixed(7);
 const number = (value: unknown): number => {
@@ -106,7 +107,8 @@ export class StellarTradeExecutor {
     ryloIssuer: string;
     maxTradeXlm: number;
     minOrderXlm?: number;
-    dailyCapXlm: number;
+    /** Legacy option retained for compatibility; intentionally not enforced. */
+    dailyCapXlm?: number;
     minFreeXlm: number;
     maxBuyPriceXlm: number;
     maxOpenOffers: number;
@@ -264,17 +266,6 @@ export class StellarTradeExecutor {
       sum + (offer.selling.asset_type === "native" ? number(offer.amount) : 0), 0);
     const releasedRylo = replacedOffers.reduce((sum, offer) =>
       sum + (offer.selling.asset_type !== "native" ? number(offer.amount) : 0), 0);
-    // A cancelled, still-open offer from the rolling 24h window no longer
-    // consumes committed budget. Filled value remains in the repository total.
-    const now = Date.now();
-    const releasedDailyCommitmentXlm = replacedOffers.reduce((sum, offer) => {
-      const modifiedAt = offer.last_modified_time ? Date.parse(offer.last_modified_time) : NaN;
-      if (!Number.isFinite(modifiedAt) || modifiedAt > now || now - modifiedAt >= 24 * 60 * 60_000) return sum;
-      const remainingXlm = offer.selling.asset_type === "native"
-        ? number(offer.amount)
-        : number(offer.amount) * number(offer.price);
-      return sum + Math.max(0, remainingXlm);
-    }, 0);
     const native = account.balances.find((balance) => balance.asset_type === "native");
     const trustline = account.balances.find((balance) =>
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
@@ -285,10 +276,9 @@ export class StellarTradeExecutor {
     // BUY orders sell/lock XLM; SELL orders sell/lock RYLO. The discretionary
     // XLM purchase buffer must never prevent a solvent RYLO seller from quoting.
     // A new SELL offer still needs an extra Stellar subentry reserve and fees.
-    const effectiveDailyCommittedXlm = Math.max(0, intent.dailyCommittedXlm - releasedDailyCommitmentXlm);
-    const dailyRemainingXlm = Math.max(0, this.options.dailyCapXlm - effectiveDailyCommittedXlm);
-    if (dailyRemainingXlm < 0.0001) return { status: "blocked", reason: "DAILY_CAP" };
-    const budget = Math.min(this.options.maxTradeXlm, dailyRemainingXlm,
+    // There is deliberately no rolling daily cap. Each decision is evaluated
+    // independently against live balances, per-order limits, reserves and fees.
+    const budget = Math.min(this.options.maxTradeXlm,
       intent.action === "buy" ? Math.max(0, freeXlm) : this.options.maxTradeXlm);
     if (intent.action === "buy" && budget < 0.0000001) return { status: "blocked", reason: "FREE_RESERVE" };
     const minimum = this.options.minOrderXlm ?? 0;
