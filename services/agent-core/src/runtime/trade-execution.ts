@@ -297,11 +297,17 @@ export class StellarTradeExecutor {
       0.16 + 0.30 * confidence + 0.28 * riskTolerance
       + 0.14 * optimism + 0.10 * urgency - 0.23 * patience,
     ));
-    const targetXlm = minimum + (budget - minimum) * personalAllocation;
     // Tiny offers cost disproportionate Stellar fees. This is a fee-efficiency
     // floor (0.0001 XLM), not the removed 2-XLM universal notional minimum.
     const economicalNotional = 0.0001;
-    if (targetXlm < economicalNotional) return { status: "blocked", reason: "DUST_ORDER" };
+    // Preserve the agent's allocation preference except when it would create a
+    // technically valid budget but an uneconomical dust offer. In that case,
+    // use only the minimum viable notional, never more than the available budget.
+    const allocatedXlm = minimum + (budget - minimum) * personalAllocation;
+    const targetXlm = Math.min(budget, Math.max(economicalNotional, allocatedXlm));
+    if (budget + 0.00000000001 < economicalNotional || targetXlm < minimum) {
+      return { status: "blocked", reason: "DUST_ORDER" };
+    }
 
     let priceXlm: number;
     let amountRylo: number;
@@ -359,7 +365,20 @@ export class StellarTradeExecutor {
       operation = Operation.manageSellOffer({ selling: this.rylo, buying: Asset.native(), amount: fixed7(amountRylo), price: fixed7(priceXlm) });
     }
     if (amountRylo < 0.0000001) return { status: "blocked", reason: intent.action === "sell" ? "NO_RYLO" : "FREE_RESERVE" };
-    if (amountRylo * priceXlm < economicalNotional) return { status: "blocked", reason: "DUST_ORDER" };
+    // Stellar amounts have seven decimal places. Flooring can leave a quote
+    // infinitesimally below the economic floor (especially at micro-prices).
+    // Round up by at most one amount tick when the wallet and budget permit it.
+    if (amountRylo * priceXlm < economicalNotional) {
+      const minimumEconomicAmount = Math.ceil((economicalNotional / priceXlm) * 10_000_000) / 10_000_000;
+      const availableForSide = intent.action === "sell"
+        ? number(trustline?.balance) - number(trustline?.selling_liabilities) + releasedRylo
+        : Number.POSITIVE_INFINITY;
+      if (minimumEconomicAmount * priceXlm > budget + 0.00000000001 ||
+          minimumEconomicAmount > availableForSide) {
+        return { status: "blocked", reason: "DUST_ORDER" };
+      }
+      amountRylo = minimumEconomicAmount;
+    }
     const fee = String(Math.max(Number(BASE_FEE), await server.fetchBaseFee()));
     if (intent.action === "sell") {
       const feeXlm = Number(fee) / 10_000_000;
