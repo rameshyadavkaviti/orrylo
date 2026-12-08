@@ -60,6 +60,26 @@ test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   assert.ok(Number(result.maxXlm) <= 0.1);
 });
 
+test("micro-price BUY rounds up to the minimum viable notional without exceeding budget", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const executor = new StellarTradeExecutor({
+    server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.00011, dailyCapXlm: 0.00011, minFreeXlm: 2,
+    maxBuyPriceXlm: 0.1, maxOpenOffers: 8,
+  });
+  const result = await executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.0000015, bestBidXlm: null,
+    referencePriceXlm: 0.0000015, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0,
+  }, wallet);
+  assert.equal(result.status, "submitted");
+  assert.equal(submitted.length, 1);
+  const op = submitted[0]!.operations[0]!;
+  const notional = Number(op.amount) * Number(op.price);
+  assert.ok(notional >= 0.0001);
+  assert.ok(notional <= 0.00011);
+});
+
 test("sell execution requires holdings and places an ask above the best bid", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
