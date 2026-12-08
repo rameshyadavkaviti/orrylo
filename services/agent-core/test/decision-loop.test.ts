@@ -41,6 +41,39 @@ test("one market observation creates one independent decision episode per config
   assert.equal(JSON.stringify(logs).includes("S"), false);
 });
 
+test("processes configured agents with bounded concurrency while recording every episode", async () => {
+  const repository = new InMemoryAgentRepository();
+  await repository.migrate();
+  for (let i = 0; i < 12; i += 1) {
+    const publicKey = Keypair.random().publicKey();
+    const seed = deriveCognitiveSeed("master-key-material-that-is-long-enough", publicKey, 1);
+    await repository.enroll({ alias: "BATCH_" + i, publicKey, seed, state: createInitialState(seed) });
+  }
+  let active = 0;
+  let maximumActive = 0;
+  const runner = new DecisionRunner({
+    repository,
+    observe: async () => ({
+      observedAt: "2026-12-08T22:00:00.000Z",
+      context: marketContextFromOrderBook({ bids: [], asks: [{ price: "0.0000024", amount: "5000" }] }, 0.0000024),
+    }),
+    logger: { info() {}, error() {} },
+    inspectPortfolio: async () => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active -= 1;
+      return { nativeBalanceXlm: 20, ryloBalance: 10, hasRyloTrustline: true, openOffers: 0 };
+    },
+  });
+  const result = await runner.run();
+  assert.equal(result.decided, 12);
+  assert.equal(result.failed, 0);
+  assert.ok(maximumActive > 1);
+  assert.ok(maximumActive <= 5);
+  assert.equal((await repository.metrics()).episodes, 12);
+});
+
 test("a stalled portfolio read times out without wedging the decision cycle", async () => {
   const repository = new InMemoryAgentRepository();
   await repository.migrate();
