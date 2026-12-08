@@ -41,6 +41,30 @@ test("one market observation creates one independent decision episode per config
   assert.equal(JSON.stringify(logs).includes("S"), false);
 });
 
+test("a stalled portfolio read times out without wedging the decision cycle", async () => {
+  const repository = new InMemoryAgentRepository();
+  await repository.migrate();
+  const publicKey = Keypair.random().publicKey();
+  const seed = deriveCognitiveSeed("master-key-material-that-is-long-enough", publicKey, 1);
+  await repository.enroll({ alias: "TIMEOUT_TEST", publicKey, seed, state: createInitialState(seed) });
+  const errors: string[] = [];
+  const runner = new DecisionRunner({
+    repository,
+    observe: async () => ({
+      observedAt: "2026-11-24T12:00:00Z",
+      context: marketContextFromOrderBook({ bids: [], asks: [{ price: "0.1", amount: "5000" }] }, 0.1),
+    }),
+    logger: { info() {}, error(value: unknown) { errors.push(String((value as { event?: string }).event)); } },
+    inspectPortfolio: async () => new Promise(() => undefined),
+    portfolioInspectionTimeoutMs: 5,
+  });
+  const result = await runner.run();
+  assert.equal(result.decided, 1);
+  assert.equal(result.failed, 0);
+  assert.ok(errors.includes("portfolio_inspection_unavailable"));
+  assert.equal((await repository.metrics()).episodes, 1);
+});
+
 test("failed offer maintenance never stops independent cognitive decisions", async () => {
   const repository = new InMemoryAgentRepository();
   await repository.migrate();
