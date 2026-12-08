@@ -238,6 +238,17 @@ export class StellarTradeExecutor {
       sum + (offer.selling.asset_type === "native" ? number(offer.amount) : 0), 0);
     const releasedRylo = replacedOffers.reduce((sum, offer) =>
       sum + (offer.selling.asset_type !== "native" ? number(offer.amount) : 0), 0);
+    // A cancelled, still-open offer from the rolling 24h window no longer
+    // consumes committed budget. Filled value remains in the repository total.
+    const now = Date.now();
+    const releasedDailyCommitmentXlm = replacedOffers.reduce((sum, offer) => {
+      const modifiedAt = offer.last_modified_time ? Date.parse(offer.last_modified_time) : NaN;
+      if (!Number.isFinite(modifiedAt) || modifiedAt > now || now - modifiedAt >= 24 * 60 * 60_000) return sum;
+      const remainingXlm = offer.selling.asset_type === "native"
+        ? number(offer.amount)
+        : number(offer.amount) * number(offer.price);
+      return sum + Math.max(0, remainingXlm);
+    }, 0);
     const native = account.balances.find((balance) => balance.asset_type === "native");
     const trustline = account.balances.find((balance) =>
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
@@ -248,7 +259,8 @@ export class StellarTradeExecutor {
     // BUY orders sell/lock XLM; SELL orders sell/lock RYLO. The discretionary
     // XLM purchase buffer must never prevent a solvent RYLO seller from quoting.
     // A new SELL offer still needs an extra Stellar subentry reserve and fees.
-    const dailyRemainingXlm = Math.max(0, this.options.dailyCapXlm - Math.max(0, intent.dailyCommittedXlm));
+    const effectiveDailyCommittedXlm = Math.max(0, intent.dailyCommittedXlm - releasedDailyCommitmentXlm);
+    const dailyRemainingXlm = Math.max(0, this.options.dailyCapXlm - effectiveDailyCommittedXlm);
     if (dailyRemainingXlm < 0.0001) return { status: "blocked", reason: "DAILY_CAP" };
     const budget = Math.min(this.options.maxTradeXlm, dailyRemainingXlm,
       intent.action === "buy" ? Math.max(0, freeXlm) : this.options.maxTradeXlm);
