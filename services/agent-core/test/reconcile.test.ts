@@ -73,8 +73,8 @@ test("mixed valid and invalid candidates enroll valid wallets but fail readiness
   await repository.migrate();
   const result = await reconcileEnrollment({
     ...env("VALID", valid),
-    ORRYLO_AGENT_BROKEN_PUBLIC_KEY: valid.publicKey(),
-    ORRYLO_AGENT_BROKEN_SECRET_KEY: invalidSecret.secret(),
+    AGENT_BROKEN_PUBLIC_KEY: valid.publicKey(),
+    AGENT_BROKEN_SECRET_KEY: invalidSecret.secret(),
   }, config, repository);
   assert.equal(result.configured, 1);
   assert.equal(result.invalid, 1);
