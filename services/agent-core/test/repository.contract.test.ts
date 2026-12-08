@@ -9,7 +9,7 @@ import type { Pool } from "pg";
 import { createInitialState } from "../src/evolution/evolve.js";
 import type { AgentEvent } from "../src/evolution/types.js";
 import { deriveCognitiveSeed } from "../src/identity/derive-seed.js";
-import { InMemoryAgentRepository, PostgresAgentRepository } from "../src/db/repository.js";
+import { InMemoryAgentRepository, PostgresAgentRepository, RepositoryConflict } from "../src/db/repository.js";
 
 const publicKey = Keypair.fromRawEd25519Seed(createHash("sha256").update("repo-agent").digest()).publicKey();
 const seed = deriveCognitiveSeed("repository-test-master-".repeat(2), publicKey, 1);
