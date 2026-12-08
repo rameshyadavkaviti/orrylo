@@ -132,6 +132,28 @@ test("a full RYLO/XLM offer book atomically replaces the oldest offer", async ()
   assert.equal(submitted[0]!.operations[1]!.type, "manageBuyOffer");
 });
 
+test("replacement releases only the remaining value of a recent open offer from the daily cap", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const native = { asset_type: "native" };
+  const rylo = { asset_type: "credit_alphanum4", asset_code: "RYLO", asset_issuer: issuer };
+  const offers = Array.from({length: 3}, (_, i) => ({
+    id: String(i + 1), selling: native, buying: rylo, amount: "0.1",
+    price: "10", last_modified_time: new Date().toISOString(),
+  }));
+  const executor = new StellarTradeExecutor({
+    server: server(wallet, submitted, offers), ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, dailyCapXlm: 0.5, minFreeXlm: 2, maxBuyPriceXlm: 0.1, maxOpenOffers: 3,
+  });
+  const result = await executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestAskXlm: 0.1, bestBidXlm: null,
+    referencePriceXlm: 0.1, confidence: 0.5, urgency: 0.2, dailyCommittedXlm: 0.5,
+  }, wallet);
+  assert.equal(result.status, "submitted");
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0]!.operations.length, 2);
+});
+
 test("keeps eight standing bids indefinitely, regardless of age", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
