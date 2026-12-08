@@ -22,7 +22,7 @@ type RationalPrice = { n: number; d: number };
 
 const MAX_CLASSIC_FEE_STROOPS = 5_000;
 
-async function recommendedClassicFee(server: TradeServer, timeoutMs: number): Promise<number> {
+async function recommendedClassicFee(server: TradeServer, timeoutMs?: number): Promise<number> {
   if (server.feeStats) {
     try {
       const stats = await withReadTimeout(server.feeStats(), "HORIZON_FEE_STATS_TIMEOUT", timeoutMs);
