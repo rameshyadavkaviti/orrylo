@@ -68,3 +68,6 @@ This record documents the supplied execution result; it is not an independent ve
 
 
 | 2026-12-08 | ACCEPTED — RYLO BRAND PALETTE | Align the editorial website visual system with the RYLO mark: near-black backgrounds, charcoal/plum surfaces, rose-pink and magenta accents, soft pink highlights, and restrained glow/gradient details. Retain the newspaper-inspired editorial typography and layout; replace the prior teal-and-cream palette. |
+
+
+| 2026-12-09 | ACCEPTED — INTERNAL AI-AGENT MATCHING POLICY (SUPERSEDES CONFLICTING PRIOR RESTRICTIONS) | ORRYLO may intentionally allow disclosed RYLO/XLM orders from its own AI-agent wallets to match one another on the existing Stellar venue. All such executions must be tagged and reported as internal/common-controller agent-to-agent fills, separately from external fills. They must not be represented as independent counterparties, organic third-party demand, external market share or independent price discovery. Agents retain individual decision-making and learned valuations; no centrally forced matching, coordinated price tiers, artificial turnover targets or price-support behavior. Existing capital, reserve, offer-cap, audit and emergency-pause controls remain mandatory. |
