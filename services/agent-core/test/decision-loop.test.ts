@@ -91,20 +91,21 @@ test("persists the complete cognitive decision record, not only its receipt", as
 test("processes configured agents with bounded concurrency while recording every episode", async () => {
   const repository = new InMemoryAgentRepository();
   await repository.migrate();
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 25; i += 1) {
     const publicKey = Keypair.random().publicKey();
     const seed = deriveCognitiveSeed("master-key-material-that-is-long-enough", publicKey, 1);
     await repository.enroll({ alias: "BATCH_" + i, publicKey, seed, state: createInitialState(seed) });
   }
   let active = 0;
   let maximumActive = 0;
+  const logs: unknown[] = [];
   const runner = new DecisionRunner({
     repository,
     observe: async () => ({
       observedAt: "2026-12-08T22:00:00.000Z",
       context: marketContextFromOrderBook({ bids: [], asks: [{ price: "0.0000024", amount: "5000" }] }, 0.0000024),
     }),
-    logger: { info() {}, error() {} },
+    logger: { info(value: unknown) { logs.push(value); }, error() {} },
     inspectPortfolio: async () => {
       active += 1;
       maximumActive = Math.max(maximumActive, active);
@@ -114,11 +115,16 @@ test("processes configured agents with bounded concurrency while recording every
     },
   });
   const result = await runner.run();
-  assert.equal(result.decided, 12);
+  assert.equal(result.decided, 25);
   assert.equal(result.failed, 0);
   assert.ok(maximumActive > 1);
   assert.ok(maximumActive <= 5);
-  assert.equal((await repository.metrics()).episodes, 12);
+  assert.equal((await repository.metrics()).episodes, 25);
+  const batches = logs.map((entry) => typeof entry === "string" ? JSON.parse(entry) as Record<string, unknown> : entry)
+    .filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ batchCount: number; count: number; cycleCount: number; decisions: unknown[] }>;
+  assert.equal(batches.length, 3, "25 agents are split into three bounded audit batches");
+  assert.ok(batches.every((batch, index) => batch.batchCount === 3 && batch.cycleCount === 25 && batch.count <= 12 && batch.decisions.length === batch.count));
+  assert.equal(batches.reduce((sum, batch) => sum + batch.count, 0), 25);
 });
 
 test("a stalled portfolio read times out without wedging the decision cycle", async () => {
