@@ -39,11 +39,12 @@ test("one market observation creates one independent decision episode per config
   assert.equal(result.decided, 2);
   assert.equal((await repository.metrics()).episodes, 2);
   const normalizedLogs = logs.map((entry) => typeof entry === "string" ? JSON.parse(entry) as Record<string, unknown> : entry);
-  const decisionLogs = normalizedLogs.filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ count: number; decisions: Array<Record<string, unknown>> }>;
+  const decisionLogs = normalizedLogs.filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ count: number; decisionsJson: string }>;
+  const loggedDecisions = JSON.parse(decisionLogs[0]!.decisionsJson) as Array<Record<string, unknown>>;
   assert.equal(decisionLogs.length, 1, "a cycle emits one batched decision audit record");
   assert.equal(decisionLogs[0]!.count, 2);
-  assert.deepEqual(new Set(decisionLogs[0]!.decisions.map((entry) => entry.alias)), new Set(["A", "B"]));
-  assert.ok(decisionLogs[0]!.decisions.every((entry) => typeof entry.eventId === "string" && typeof entry.actionTendency === "string" && entry.decisionCompleteness === "complete" && entry.decisionSchemaVersion === 1));
+  assert.deepEqual(new Set(loggedDecisions.map((entry) => entry.alias)), new Set(["A", "B"]));
+  assert.ok(loggedDecisions.every((entry) => typeof entry.eventId === "string" && typeof entry.actionTendency === "string" && entry.decisionCompleteness === "complete" && entry.decisionSchemaVersion === 1));
   assert.equal(/\\bS[A-Z2-7]{55}\\b/.test(JSON.stringify(logs)), false, "decision logs must never contain a Stellar secret seed");
 });
 
@@ -121,9 +122,9 @@ test("processes configured agents with bounded concurrency while recording every
   assert.ok(maximumActive <= 5);
   assert.equal((await repository.metrics()).episodes, 25);
   const batches = logs.map((entry) => typeof entry === "string" ? JSON.parse(entry) as Record<string, unknown> : entry)
-    .filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ batchCount: number; count: number; cycleCount: number; decisions: unknown[] }>;
+    .filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ batchCount: number; count: number; cycleCount: number; decisionsJson: string }>;
   assert.equal(batches.length, 3, "25 agents are split into three bounded audit batches");
-  assert.ok(batches.every((batch, index) => batch.batchCount === 3 && batch.cycleCount === 25 && batch.count <= 12 && batch.decisions.length === batch.count));
+  assert.ok(batches.every((batch, index) => batch.batchCount === 3 && batch.cycleCount === 25 && batch.count <= 12 && (JSON.parse(batch.decisionsJson) as unknown[]).length === batch.count));
   assert.equal(batches.reduce((sum, batch) => sum + batch.count, 0), 25);
 });
 
