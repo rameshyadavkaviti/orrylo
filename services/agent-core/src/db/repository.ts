@@ -25,6 +25,17 @@ function hashEvent(event: AgentEvent): string {
   return createHash("sha256").update(canonicalize(event)).digest("hex");
 }
 
+function decisionRecord(result: EvolutionResult): NonNullable<EvolutionReceipt["decision"]> {
+  return {
+    schemaVersion: 1,
+    actionDistribution: result.actionDistribution,
+    trace: result.trace,
+    deltas: result.deltas,
+    metrics: result.metrics,
+    retrievedMemoryIds: result.retrievedMemories.map((memory) => memory.id),
+  };
+}
+
 function priceProfile(seed: CognitiveSeed | undefined, state: AgentState): NonNullable<AgentProjection["valuationSummary"]> {
   const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
   return {
@@ -166,6 +177,7 @@ export class InMemoryAgentRepository implements AgentRepository {
       duplicate: false,
       actionTendency: result.actionTendency,
       deliberated: result.trace.deliberated,
+      decision: decisionRecord(result),
     };
     agent.state = result.state;
     agent.memories = result.memories;
@@ -321,7 +333,7 @@ export class PostgresAgentRepository implements AgentRepository {
       if (event.sequence !== Number(row.last_sequence) + 1) throw new RepositoryConflict("SEQUENCE_CONFLICT");
       const memoryRows = await client.query<{ memory: AgentMemory }>("SELECT memory FROM agent_memories WHERE agent_id=$1 ORDER BY occurred_at DESC LIMIT 200", [row.id]);
       const result: EvolutionResult = evolveAgent(row.seed, row.state, memoryRows.rows.map((item) => item.memory), event);
-      const receipt: EvolutionReceipt = { eventId: event.eventId, agentId: row.id, sequence: event.sequence, revision: result.state.revision, duplicate: false, actionTendency: result.actionTendency, deliberated: result.trace.deliberated };
+      const receipt: EvolutionReceipt = { eventId: event.eventId, agentId: row.id, sequence: event.sequence, revision: result.state.revision, duplicate: false, actionTendency: result.actionTendency, deliberated: result.trace.deliberated, decision: decisionRecord(result) };
       await client.query("INSERT INTO agent_episodes(agent_id,event_id,sequence,payload_hash,event,trace,result) VALUES($1,$2,$3,$4,$5,$6,$7)", [row.id, event.eventId, event.sequence, payloadHash, event, result.trace, receipt]);
       const memory = result.memories[result.memories.length - 1]!;
       await client.query("INSERT INTO agent_memories(agent_id,memory_id,kind,context_tag,occurred_at,memory) VALUES($1,$2,$3,$4,$5,$6)", [row.id, memory.id, memory.kind, memory.contextTag, memory.occurredAt, memory]);
