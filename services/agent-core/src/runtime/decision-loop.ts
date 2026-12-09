@@ -169,7 +169,7 @@ export class DecisionRunner {
     let blocked = 0;
     let cleaned = 0;
     const blockReasons: Record<string, number> = {};
-    const decisionRecords: Array<{ agentId: string; alias: string; eventId: string; sequence: number; revision: number; actionTendency: string; deliberated: boolean; duplicate: boolean; observedAt: string }> = [];
+    const decisionRecords: Array<{ agentId: string; alias: string; eventId: string; sequence: number; revision: number; actionTendency: string; deliberated: boolean; duplicate: boolean; decisionCompleteness: "complete" | "legacy_partial"; decisionSchemaVersion?: number }> = [];
     // Process a small bounded batch concurrently. A sequential 12-second
     // portfolio timeout multiplied by 90 agents would exceed the five-minute
     // decision cadence and cause entire cycles to be skipped.
@@ -248,7 +248,7 @@ export class DecisionRunner {
         actions[receipt.actionTendency] = (actions[receipt.actionTendency] ?? 0) + 1;
         // Collect only after applyEvolution has committed the durable episode.
         // One batched log avoids Railway's per-deployment message rate limit.
-        decisionRecords.push({ agentId: agent.id, alias: agent.alias, eventId: receipt.eventId, sequence: receipt.sequence, revision: receipt.revision, actionTendency: receipt.actionTendency, deliberated: receipt.deliberated, duplicate: receipt.duplicate, observedAt: snapshot.observedAt });
+        decisionRecords.push({ agentId: agent.id, alias: agent.alias, eventId: receipt.eventId, sequence: receipt.sequence, revision: receipt.revision, actionTendency: receipt.actionTendency, deliberated: receipt.deliberated, duplicate: receipt.duplicate, decisionCompleteness: receipt.decision ? "complete" : "legacy_partial", ...(receipt.decision ? { decisionSchemaVersion: receipt.decision.schemaVersion } : {}) });
         // BUY remains a cognitive action but must never be submitted as a new on-chain offer.
         if ((receipt.actionTendency === "buy" || receipt.actionTendency === "sell") && this.options.executionEnabled) {
           try {
@@ -344,7 +344,7 @@ export class DecisionRunner {
     };
     const concurrency = Math.min(5, agents.length);
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
-    this.options.logger.info({ event: "agent_decisions_recorded", observedAt: snapshot.observedAt, count: decisionRecords.length, decisions: decisionRecords });
+    this.options.logger.info(JSON.stringify({ event: "agent_decisions_recorded", observedAt: snapshot.observedAt, count: decisionRecords.length, decisions: decisionRecords }));
     this.options.logger.info({
       event: "decision_cycle_completed",
       observedAt: snapshot.observedAt,
