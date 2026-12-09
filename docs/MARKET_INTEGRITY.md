@@ -7,7 +7,7 @@
 5. Disclose the common controller and AI nature of the agents. Report internal agent-to-agent fills separately from external fills; publish claims about independent counterparties, external liquidity, fees/price impact and investment performance only when supported by reconciled evidence.
 6. ORRYLO agent-generated market activity is an intended and publicly disclosed part of the project. Do not imply that agent-generated activity is independent human demand; describe the actual source and nature of activity accurately.
 7. Do not present the venue as risk-free or guarantee market price, liquidity, asset value or principal preservation.
-8. Live agent execution must remain feature-gated and enforce per-order and rolling daily capital caps, minimum free XLM, a maximum buy price, an open-offer cap, explicit related-wallet policy (including any approved internal matching scope), durable audit records and an emergency pause. Internal matching must be explicitly enabled and auditable; it must not be used to manufacture claims of external demand or market share.
+8. Live agent execution remains subject to configured per-order capital, available-balance and Stellar reserve/fee checks, maximum buy-price limits, open-offer capacity, durable audit records and emergency pause. Agent-to-agent matching is not subject to a separate allowlist, related-wallet exclusion, or internal-matching opt-in: any independently generated eligible orders may match through Stellar's ordinary order book.
 9. A submitted offer is not a fill, revenue, profit or proof of successful trading. Learning from economic success must use reconciled settlement/P&L evidence, not submission alone.
 
 Orrylo's homepage is informational and cannot by itself enforce any network-wide trading rules.
@@ -37,3 +37,8 @@ Orrylo's homepage is informational and cannot by itself enforce any network-wide
 ## Agent-generated market activity
 
 ORRYLO's public disclosure states that its market activity is generated through its AI agents. This is a core operating characteristic, not an exception that the execution engine should suppress. Agents may independently submit orders that match other ORRYLO agents or external participants through the shared Stellar order book. Do not apply a blanket non-crossing rule. Preserve accurate fill attribution, auditable settlement evidence, and truthful separation of internal/common-controller and external counterparties in analytics and public reporting.
+
+
+## Matching availability
+
+There is no internal-counterparty allowlist or opt-in gate. If two eligible ORRYLO agent orders cross on the shared Stellar RYLO/XLM order book, they may match and settle normally. Do not suppress a match because both wallets belong to ORRYLO. Existing per-order funding, Stellar reserve/fee, configured price ceiling and offer-cap checks continue to apply to each agent independently.
