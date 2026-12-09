@@ -1,6 +1,6 @@
 # ORRYLO Agent Core
 
-This private runtime creates durable ORRYLO software-agent identities, stores independent state/memory/history in PostgreSQL, and runs a non-overlapping decision loop from the live Stellar mainnet RYLO/XLM order book. Its separately gated signer can claim unconditional RYLO gifts and submit bounded, non-crossing RYLO/XLM offers on Stellar mainnet.
+This private runtime creates durable ORRYLO software-agent identities, stores independent state/memory/history in PostgreSQL, and runs a non-overlapping decision loop from the live Stellar mainnet RYLO/XLM order book. Its separately gated signer can claim unconditional RYLO gifts and submit bounded RYLO/XLM offers on Stellar mainnet. Each agent prices independently; its eligible orders may cross other ORRYLO-agent or external orders and settle through Stellar's ordinary matching engine.
 
 ## Commands
 
@@ -48,4 +48,4 @@ Accepted external event types are `market_observation`, `claimable_balance_obser
 
 ## Operational boundary
 
-This service establishes mechanisms and measurements, not proof of consciousness, humanity, profit, scientific validation, or observed improvement. Strong RYLO competition/acquisition motives remain bounded inputs to appraisal; they never force BUY. Mainnet signing is asset-scoped, feature-gated, audit-recorded and constrained by capital, reserve, price, open-offer and non-crossing controls. Wash trading, self-matching, fake volume and coordinated price support remain prohibited.
+This service establishes mechanisms and measurements, not proof of consciousness, humanity, profit, scientific validation, or observed improvement. Strong RYLO competition/acquisition motives remain bounded inputs to appraisal; they never force BUY. Mainnet signing is asset-scoped, feature-gated, audit-recorded and constrained by per-agent capital, reserve, configured BUY price ceiling, fees and open-offer capacity. Agent-to-agent matching is permitted without a separate allowlist or opt-in; internal/common-controller fills must be separately attributed from external fills. Wash trading, self-matching, fake volume and coordinated price support remain prohibited.
