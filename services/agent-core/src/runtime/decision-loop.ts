@@ -357,7 +357,7 @@ export class DecisionRunner {
         batchCount: auditBatchCount,
         count: decisions.length,
         cycleCount: decisionRecords.length,
-        decisions,
+        decisionsJson: JSON.stringify(decisions),
       }));
     }
     if (decisionRecords.length === 0) {
@@ -368,7 +368,7 @@ export class DecisionRunner {
         batchCount: 1,
         count: 0,
         cycleCount: 0,
-        decisions: [],
+        decisionsJson: "[]",
       }));
     }
     this.options.logger.info({
