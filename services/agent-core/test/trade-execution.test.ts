@@ -67,7 +67,7 @@ test("historical execution totals do not block an otherwise eligible order", asy
   assert.equal(submitted.length, 1);
 });
 
-test("buy execution creates a bounded non-crossing RYLO bid", async () => {
+test("BUY execution submits its independently valued quote without a non-crossing clamp", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const executor = new StellarTradeExecutor({
@@ -81,9 +81,46 @@ test("buy execution creates a bounded non-crossing RYLO bid", async () => {
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageBuyOffer");
   const ledgerPrice = numericPrice(submitted[0]?.operations[0]?.price);
-  assert.ok(ledgerPrice < 0.1, "BUY price is XLM per RYLO and must remain below the live ask");
+  assert.ok(ledgerPrice > 0 && ledgerPrice <= 0.1, "BUY price follows agent valuation within the configured price ceiling");
   assert.ok(Math.abs(ledgerPrice - result.priceXlm) < 1e-10, "ledger price must match the budgeted XLM/RYLO quote");
   assert.ok(Number(result.maxXlm) <= 0.1);
+});
+
+test("independently valued BUY can cross a resting ask and submit to Stellar", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const executor = new StellarTradeExecutor({
+    server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.15, maxOpenOffers: 8,
+  });
+  const result = await executor.execute({
+    action: "buy", publicKey: wallet.publicKey(), bestBidXlm: 0.09, bestAskXlm: 0.1,
+    referencePriceXlm: 0.2, learnedPriceAnchorXlm: 0.2,
+    confidence: 1, urgency: 1, riskTolerance: 1, optimism: 1,
+    patience: 0, prudence: 0, opportunityCostConcern: 0,
+    acquisitionDrive: 1, novelty: 1, explorationTendency: 1,
+  }, wallet);
+  assert.equal(result.status, "submitted");
+  if (result.status === "submitted") assert.ok(result.priceXlm > 0.1);
+  assert.equal(submitted[0]?.operations[0]?.type, "manageBuyOffer");
+});
+
+test("independently valued SELL can cross a resting bid and submit to Stellar", async () => {
+  const wallet = Keypair.random();
+  const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
+  const executor = new StellarTradeExecutor({
+    server: server(wallet, submitted), ryloCode: "RYLO", ryloIssuer: issuer,
+    maxTradeXlm: 0.1, minFreeXlm: 2, maxBuyPriceXlm: 0.15, maxOpenOffers: 8,
+  });
+  const result = await executor.execute({
+    action: "sell", publicKey: wallet.publicKey(), bestBidXlm: 0.09, bestAskXlm: 0.1,
+    referencePriceXlm: 0.005, learnedPriceAnchorXlm: 0.005,
+    confidence: 1, urgency: 1, riskTolerance: 1, optimism: 0,
+    patience: 0, prudence: 0, opportunityCostConcern: 0,
+  }, wallet);
+  assert.equal(result.status, "submitted");
+  if (result.status === "submitted") assert.ok(result.priceXlm < 0.09);
+  assert.equal(submitted[0]?.operations[0]?.type, "manageSellOffer");
 });
 
 test("micro-price BUY rounds up to the minimum viable notional without exceeding budget", async () => {
@@ -105,7 +142,7 @@ test("micro-price BUY rounds up to the minimum viable notional without exceeding
   assert.ok(result.maxXlm <= 0.00011);
 });
 
-test("wallet identity produces distinct non-crossing BUY quote positions", async () => {
+test("wallet identity produces distinct independently valued BUY quote positions", async () => {
   const wallets = Array.from({ length: 12 }, () => Keypair.random());
   const prices: number[] = [];
   for (const [index, wallet] of wallets.entries()) {
@@ -124,7 +161,7 @@ test("wallet identity produces distinct non-crossing BUY quote positions", async
     assert.equal(result.status, "submitted");
     if (result.status === "submitted") {
       const ledgerPrice = numericPrice(submitted[0]!.operations[0]!.price);
-      assert.ok(ledgerPrice < 0.0000028, "BUY offer price must remain below the live ask");
+      assert.ok(ledgerPrice > 0, "BUY offer price remains a positive independently generated quote");
       assert.ok(Math.abs(ledgerPrice - result.priceXlm) < 1e-9);
       prices.push(result.priceXlm);
     }
@@ -178,7 +215,7 @@ test("90 distinct cognitive profiles produce distinct high-precision BUY quotes"
   assert.equal(submitted.length, 90);
 });
 
-test("independent BUY and SELL quotes stay on opposite sides of the market midpoint", async () => {
+test("independent BUY and SELL quotes are not clamped to opposite sides of the midpoint", async () => {
   const buyWallet = Keypair.random();
   const sellWallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
@@ -216,12 +253,12 @@ test("independent BUY and SELL quotes stay on opposite sides of the market midpo
   assert.equal(buy.status, "submitted");
   assert.equal(sell.status, "submitted");
   if (buy.status === "submitted" && sell.status === "submitted") {
-    assert.ok(buy.priceXlm < 0.0000024);
-    assert.ok(sell.priceXlm > 0.0000024);
+    assert.ok(buy.priceXlm > 0);
+    assert.ok(sell.priceXlm > 0);
   }
 });
 
-test("sell execution requires holdings and places an ask above the best bid", async () => {
+test("sell execution requires holdings and submits its independently valued ask", async () => {
   const wallet = Keypair.random();
   const submitted: Array<{ operations: Array<Record<string, unknown>> }> = [];
   const executor = new StellarTradeExecutor({
@@ -234,7 +271,7 @@ test("sell execution requires holdings and places an ask above the best bid", as
   }, wallet);
   assert.equal(result.status, "submitted");
   assert.equal(submitted[0]?.operations[0]?.type, "manageSellOffer");
-  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 0.09);
+  assert.ok(numericPrice(submitted[0]?.operations[0]?.price) > 0);
   assert.ok(Number(submitted[0]?.operations[0]?.amount) <= 2);
 });
 
@@ -468,7 +505,7 @@ test("different learned valuation and risk tolerance produce different genuine s
   assert.ok(patientSeller > liquiditySeller, "No centrally imposed uniform sell level");
 });
 
-test("agent valuation can support bids above 0.1 only if authorized cap and non-crossing book permit", async () => {
+test("agent valuation may cross the ask while respecting its configured buy-price cap", async () => {
   const wallet=Keypair.random();
   const submitted: Array<{operations:Array<Record<string,unknown>>}> = [];
   const executor=new StellarTradeExecutor({
@@ -487,7 +524,7 @@ test("agent valuation can support bids above 0.1 only if authorized cap and non-
   }
 });
 
-test("same aggressive valuation cannot evade 0.1 buy cap or cross a 0.1 ask", async () => {
+test("configured maximum buy price remains a risk cap, not a non-crossing rule", async () => {
   const wallet=Keypair.random();
   const submitted: Array<{operations:Array<Record<string,unknown>>}> = [];
   const executor=new StellarTradeExecutor({
@@ -504,7 +541,7 @@ test("same aggressive valuation cannot evade 0.1 buy cap or cross a 0.1 ask", as
 });
 
 
-test("independent conviction and patience generate distinct bids inside the same live spread",async()=>{
+test("independent conviction and patience generate distinct BUY valuations",async()=>{
   const wallet=Keypair.random();
   async function bid(optimism:number,patience:number,riskTolerance:number,trend:number) {
     const submitted:Array<{operations:Array<Record<string,unknown>>}>=[];
@@ -523,7 +560,7 @@ test("independent conviction and patience generate distinct bids inside the same
     assert.equal(submitted.length,1);
     if(result.status!=="submitted")return NaN;
     assert.ok(result.maxXlm>=2 && result.maxXlm<=2.25);
-    assert.ok(result.priceXlm<0.1,"No matching against an ask at 0.1");
+    assert.ok(result.priceXlm>0,"Agent valuation must remain positive");
     return result.priceXlm;
   }
   const optimistic=await bid(0.9,0.1,0.85,0.08);
@@ -533,7 +570,7 @@ test("independent conviction and patience generate distinct bids inside the same
   assert.ok(cautious>0,"A cautious bid remains possible");
 });
 
-test("strong conviction permits a higher bid when the market ask is higher, without taking related liquidity",async()=>{
+test("strong conviction may cross the ask when the agent independently values the trade",async()=>{
   const wallet=Keypair.random();
   const submitted:Array<{operations:Array<Record<string,unknown>>}>=[];
   const executor=new StellarTradeExecutor({
@@ -550,7 +587,7 @@ test("strong conviction permits a higher bid when the market ask is higher, with
   assert.equal(result.status,"submitted");
   if(result.status!=="submitted")return;
   assert.ok(result.priceXlm>0.11,"Personal valuation may justify quoting above the former market bid");
-  assert.ok(result.priceXlm<0.15,"Automatic controlled-account matches remain prohibited");
+  assert.ok(result.priceXlm<=0.15,"The configured buy-price risk ceiling still applies");
   assert.ok(result.maxXlm<=2.25,"Strong conviction never overrides authorized capital limits");
 });
 
