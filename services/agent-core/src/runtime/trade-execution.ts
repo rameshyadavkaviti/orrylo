@@ -432,33 +432,10 @@ export class StellarTradeExecutor {
         + 0.10 * acquisitionDrive + 0.06 * novelty + 0.05 * explorationTendency
         + 0.06 * aspirationGapSensitivity - 0.08 * patience - 0.07 * prudence
         - 0.06 * opportunityCostConcern + 0.12 * trend);
-      // Individually preferred price aggression within the actual bid/ask spread.
-      // This avoids bunching every bullish agent exactly one price tick below the ask.
-      // A bullish agent may quote ABOVE the current best bid, but never cross an ask:
-      // controlled Stellar accounts must not match each other's orders.
-      const pursuit = Math.min(0.47, Math.max(0.04, 0.02 + 0.08 * optimism
-        + 0.06 * riskTolerance + 0.04 * confidence + 0.03 * urgency
-        + 0.04 * explorationTendency + 0.04 * acquisitionDrive + 0.03 * novelty
-        + 0.03 * aspirationGapSensitivity + 0.03 * regretSensitivity
-        + 0.03 * lossSensitivity + 0.02 * ownershipAttachment
-        + 0.02 * (autonomy - 0.5) + 0.02 * (fairness - 0.5)
-        - 0.04 * patience - 0.03 * prudence - 0.03 * opportunityCostConcern
-        + 0.02 * trend));
-      const ask = intent.bestAskXlm;
-      const bid = intent.bestBidXlm;
-      if (ask !== null && ask <= 0.0000002) return { status: "blocked", reason: "INVALID_PRICE" };
-      const marketMid = ask !== null && bid !== null && bid > 0 && ask > bid
-        ? (ask + bid) / 2 : null;
-      const safetyGap = Math.max(1e-12, (marketMid ?? ask ?? bid ?? intent.referencePriceXlm) * 0.0003);
-      const marketMakersLimit = ask !== null
-        ? Math.min(
-          (bid !== null && bid < ask ? bid : ask * 0.85) +
-            Math.max(0, ask - (bid !== null && bid < ask ? bid : ask * 0.85)) * pursuit,
-          ask - safetyGap,
-          marketMid !== null ? marketMid - safetyGap : Number.POSITIVE_INFINITY,
-        )
-        : (bid !== null ? bid - safetyGap : intent.referencePriceXlm - safetyGap);
-      const preferredPrice = Math.min(subjective, this.options.maxBuyPriceXlm, marketMakersLimit);
+      // Each agent prices from its own learned valuation and preferences.
+      // The observed book is evidence for the agent, not a matching prohibition:
+      // a BUY may cross an existing ask and settle normally on Stellar.
+      const preferredPrice = Math.min(subjective, this.options.maxBuyPriceXlm);
       if (!Number.isFinite(preferredPrice) || preferredPrice <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
       priceXlm = Number(preferredPrice.toPrecision(14));
       priceRational = rationalPrice(priceXlm);
@@ -487,13 +464,10 @@ export class StellarTradeExecutor {
         + 0.08 * lossSensitivity + 0.08 * opportunityCostConcern + 0.06 * optimism
         + 0.06 * (1 - riskTolerance) + 0.08 * (scarcityExpectation - 0.5)
         - 0.20 * urgency - 0.04 * confidence + 0.05 * aspirationGapSensitivity);
-      const marketMid = intent.bestBidXlm !== null && intent.bestAskXlm !== null &&
-        intent.bestBidXlm > 0 && intent.bestAskXlm > intent.bestBidXlm
-        ? (intent.bestBidXlm + intent.bestAskXlm) / 2 : null;
-      const referenceFloor = intent.bestAskXlm ?? intent.bestBidXlm ?? intent.referencePriceXlm;
-      const nonCrossing = (marketMid ?? referenceFloor) +
-        Math.max(1e-12, (marketMid ?? referenceFloor) * 0.0003);
-      const preferredPrice = Math.max(subjective, nonCrossing);
+      // The seller's own valuation is authoritative. A SELL may cross an
+      // existing bid when the agent independently values immediate liquidity
+      // more than holding the asset; Stellar performs the normal settlement.
+      const preferredPrice = subjective;
       if (!Number.isFinite(preferredPrice) || preferredPrice <= 0) return { status: "blocked", reason: "INVALID_PRICE" };
       priceXlm = Number(preferredPrice.toPrecision(14));
       priceRational = rationalPrice(priceXlm);
