@@ -44,7 +44,7 @@ test("one market observation creates one independent decision episode per config
   assert.equal(decisionLogs[0]!.count, 2);
   assert.deepEqual(new Set(decisionLogs[0]!.decisions.map((entry) => entry.alias)), new Set(["A", "B"]));
   assert.ok(decisionLogs[0]!.decisions.every((entry) => typeof entry.eventId === "string" && typeof entry.actionTendency === "string" && entry.decisionCompleteness === "complete" && entry.decisionSchemaVersion === 1));
-  assert.equal(JSON.stringify(logs).includes("S"), false);
+  assert.equal(/\\bS[A-Z2-7]{55}\\b/.test(JSON.stringify(logs)), false, "decision logs must never contain a Stellar secret seed");
 });
 
 test("persists the complete cognitive decision record, not only its receipt", async () => {
