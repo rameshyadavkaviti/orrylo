@@ -350,7 +350,7 @@ export class DecisionRunner {
     const auditBatchCount = Math.max(1, Math.ceil(decisionRecords.length / auditBatchSize));
     for (let offset = 0; offset < decisionRecords.length; offset += auditBatchSize) {
       const decisions = decisionRecords.slice(offset, offset + auditBatchSize);
-      this.options.logger.info(JSON.stringify({
+      this.options.logger.info({
         event: "agent_decisions_recorded",
         observedAt: snapshot.observedAt,
         batchIndex: Math.floor(offset / auditBatchSize) + 1,
@@ -358,10 +358,10 @@ export class DecisionRunner {
         count: decisions.length,
         cycleCount: decisionRecords.length,
         decisionsJson: JSON.stringify(decisions),
-      }));
+      });
     }
     if (decisionRecords.length === 0) {
-      this.options.logger.info(JSON.stringify({
+      this.options.logger.info({
         event: "agent_decisions_recorded",
         observedAt: snapshot.observedAt,
         batchIndex: 1,
@@ -369,7 +369,7 @@ export class DecisionRunner {
         count: 0,
         cycleCount: 0,
         decisionsJson: "[]",
-      }));
+      });
     }
     this.options.logger.info({
       event: "decision_cycle_completed",
