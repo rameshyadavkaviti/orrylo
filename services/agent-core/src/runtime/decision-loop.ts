@@ -344,7 +344,33 @@ export class DecisionRunner {
     };
     const concurrency = Math.min(5, agents.length);
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
-    this.options.logger.info(JSON.stringify({ event: "agent_decisions_recorded", observedAt: snapshot.observedAt, count: decisionRecords.length, decisions: decisionRecords }));
+    // Keep each JSON line comfortably below Railway's per-entry size limit.
+    // A cycle of 90 agents becomes eight small batches, not one oversized event.
+    const auditBatchSize = 12;
+    const auditBatchCount = Math.max(1, Math.ceil(decisionRecords.length / auditBatchSize));
+    for (let offset = 0; offset < decisionRecords.length; offset += auditBatchSize) {
+      const decisions = decisionRecords.slice(offset, offset + auditBatchSize);
+      this.options.logger.info(JSON.stringify({
+        event: "agent_decisions_recorded",
+        observedAt: snapshot.observedAt,
+        batchIndex: Math.floor(offset / auditBatchSize) + 1,
+        batchCount: auditBatchCount,
+        count: decisions.length,
+        cycleCount: decisionRecords.length,
+        decisions,
+      }));
+    }
+    if (decisionRecords.length === 0) {
+      this.options.logger.info(JSON.stringify({
+        event: "agent_decisions_recorded",
+        observedAt: snapshot.observedAt,
+        batchIndex: 1,
+        batchCount: 1,
+        count: 0,
+        cycleCount: 0,
+        decisions: [],
+      }));
+    }
     this.options.logger.info({
       event: "decision_cycle_completed",
       observedAt: snapshot.observedAt,
