@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="dark">
+  <title>ORRYLO · XLM Balance</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#080e15;color:#e8f4f8}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#153b3b 0,transparent 55%),#080e15}
+    main{width:min(100%,620px);border:1px solid #24434a;border-radius:22px;background:linear-gradient(145deg,#10212a,#0c1721);padding:clamp(28px,6vw,52px);box-shadow:0 24px 80px #0008}
+    .brand{font-size:12px;font-weight:800;letter-spacing:.28em;color:#71e4cc}
+    .eyebrow{margin-top:42px;font-size:11px;letter-spacing:.18em;color:#8daab6}
+    h1{font-size:clamp(20px,4vw,27px);font-weight:550;margin:8px 0 0}
+    #total{font-size:clamp(46px,10vw,76px);line-height:1.08;letter-spacing:-.055em;font-weight:680;font-variant-numeric:tabular-nums;margin:28px 0 10px;overflow-wrap:anywhere}
+    .unit{font-size:20px;color:#83b8b2;font-weight:550;letter-spacing:0}
+    #status{font-size:12px;color:#9bb4bf;min-height:20px}
+    .meta{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:34px;padding-top:20px;border-top:1px solid #29404a;color:#8da6b1;font-size:12px}
+    button{margin-top:28px;background:#153b3b;border:1px solid #32766e;color:#a8f4df;border-radius:9px;padding:10px 15px;font:inherit;font-size:12px;cursor:pointer}
+    button:hover{background:#1b4a47}
+    .note{margin-top:24px;color:#718d99;font-size:11px;line-height:1.6}
+    .error{color:#ffb88e!important}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">◈ ORRYLO</div>
+    <div class="eyebrow">STELLAR MAINNET · ALL REGISTERED AGENT ACCOUNTS</div>
+    <h1>Total XLM balance</h1>
+    <div id="total" aria-live="polite">— <span class="unit">XLM</span></div>
+    <div id="status">Connecting to Stellar Horizon…</div>
+    <div class="meta">
+      <span id="accounts">Accounts: —</span>
+      <span id="updated">Last checked: —</span>
+    </div>
+    <button id="refresh" type="button">Refresh now</button>
+    <p class="note">Read-only public Stellar account data. This is the total native XLM held by verified accounts, including XLM reserved by open offers; it is not the spendable balance. Unverified accounts are never counted as zero.</p>
+  </main>
+  <script>
+    const total = document.querySelector("#total");
+    const status = document.querySelector("#status");
+    const accounts = document.querySelector("#accounts");
+    const updated = document.querySelector("#updated");
+    const button = document.querySelector("#refresh");
+    const number = (value) => Number(value).toLocaleString(undefined,{maximumFractionDigits:7});
+    async function refresh() {
+      button.disabled = true;
+      status.classList.remove("error");
+      status.textContent = "Checking account balances…";
+      try {
+        const response = await fetch("/api/total",{cache:"no-store"});
+        if (!response.ok) throw new Error(response.status === 503 ? "No registered wallets or database unavailable" : "Balance service unavailable");
+        const data = await response.json();
+        if (data.totalXlm === null) throw new Error("No account balances could be verified");
+        total.innerHTML = number(data.totalXlm) + ' <span class="unit">XLM</span>';
+        accounts.textContent = "Verified accounts: " + data.verifiedAccounts + " / " + data.totalAccounts;
+        updated.textContent = "Last checked: " + new Date(data.checkedAt).toLocaleTimeString();
+        if (data.status === "complete") {
+          status.textContent = "All registered accounts verified";
+        } else {
+          status.textContent = "PARTIAL TOTAL — some accounts could not be verified";
+          status.classList.add("error");
+        }
+      } catch (error) {
+        total.innerHTML = '— <span class="unit">XLM</span>';
+        status.textContent = error.message;
+        status.classList.add("error");
+      } finally {
+        button.disabled = false;
+      }
+    }
+    button.addEventListener("click",refresh);
+    refresh();
+    setInterval(()=>{if(document.visibilityState==="visible")refresh()},45000);
+  </script>
+</body>
+</html>
