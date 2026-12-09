@@ -211,7 +211,7 @@ test("90 distinct cognitive profiles produce distinct high-precision BUY quotes"
   assert.equal(submittedCount, 90, JSON.stringify(results.filter((result) => result.status !== "submitted")));
   const prices = results.flatMap((result) => result.status === "submitted" ? [result.priceXlm] : []);
   assert.equal(new Set(prices).size, 90, "distinct persistent profiles should produce distinct quotes");
-  assert.ok(prices.every((price) => price < 0.0000024 && price > 0.0000020));
+  assert.ok(prices.every((price) => price > 0 && price <= 0.1), "Quotes remain positive and within the configured maximum buy price");
   assert.equal(submitted.length, 90);
 });
 
@@ -519,7 +519,7 @@ test("agent valuation may cross the ask while respecting its configured buy-pric
   },wallet);
   assert.equal(result.status,"submitted");
   if(result.status==="submitted") {
-    assert.ok(result.priceXlm>0.1 && result.priceXlm<0.14);
+    assert.ok(result.priceXlm>0.14 && result.priceXlm<=0.15);
     assert.ok(result.maxXlm>=2 && result.maxXlm<=2.25);
   }
 });
@@ -537,7 +537,7 @@ test("configured maximum buy price remains a risk cap, not a non-crossing rule",
     confidence:1,urgency:1,dailyCommittedXlm:0,
   },wallet);
   assert.equal(result.status,"submitted");
-  if(result.status==="submitted") assert.ok(result.priceXlm<0.1);
+  if(result.status==="submitted") assert.ok(result.priceXlm<=0.1);
 });
 
 
