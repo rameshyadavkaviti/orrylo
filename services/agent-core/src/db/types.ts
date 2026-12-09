@@ -1,4 +1,4 @@
-import type { AgentState } from "../evolution/types.js";
+import type { AgentState, EvolutionResult } from "../evolution/types.js";
 import type { CognitiveSeed } from "../identity/types.js";
 
 export interface EnrollInput {
@@ -49,6 +49,15 @@ export interface AgentProjection {
   };
 }
 
+export interface EvolutionDecisionRecord {
+  schemaVersion: 1;
+  actionDistribution: EvolutionResult["actionDistribution"];
+  trace: EvolutionResult["trace"];
+  deltas: EvolutionResult["deltas"];
+  metrics: EvolutionResult["metrics"];
+  retrievedMemoryIds: string[];
+}
+
 export interface EvolutionReceipt {
   eventId: string;
   agentId: string;
@@ -57,6 +66,8 @@ export interface EvolutionReceipt {
   duplicate: boolean;
   actionTendency: string;
   deliberated: boolean;
+  /** Absent only on historical episodes written before complete decision persistence. */
+  decision?: EvolutionDecisionRecord;
 }
 
 export interface RepositoryMetrics {
