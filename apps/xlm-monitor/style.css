@@ -1,0 +1,15 @@
+    :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#080e15;color:#e8f4f8}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#153b3b 0,transparent 55%),#080e15}
+    main{width:min(100%,620px);border:1px solid #24434a;border-radius:22px;background:linear-gradient(145deg,#10212a,#0c1721);padding:clamp(28px,6vw,52px);box-shadow:0 24px 80px #0008}
+    .brand{font-size:12px;font-weight:800;letter-spacing:.28em;color:#71e4cc}
+    .eyebrow{margin-top:42px;font-size:11px;letter-spacing:.18em;color:#8daab6}
+    h1{font-size:clamp(20px,4vw,27px);font-weight:550;margin:8px 0 0}
+    #total{font-size:clamp(46px,10vw,76px);line-height:1.08;letter-spacing:-.055em;font-weight:680;font-variant-numeric:tabular-nums;margin:28px 0 10px;overflow-wrap:anywhere}
+    .unit{font-size:20px;color:#83b8b2;font-weight:550;letter-spacing:0}
+    #status{font-size:12px;color:#9bb4bf;min-height:20px}
+    .meta{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:34px;padding-top:20px;border-top:1px solid #29404a;color:#8da6b1;font-size:12px}
+    button{margin-top:28px;background:#153b3b;border:1px solid #32766e;color:#a8f4df;border-radius:9px;padding:10px 15px;font:inherit;font-size:12px;cursor:pointer}
+    button:hover{background:#1b4a47}
+    .note{margin-top:24px;color:#718d99;font-size:11px;line-height:1.6}
+    .error{color:#ffb88e!important}
