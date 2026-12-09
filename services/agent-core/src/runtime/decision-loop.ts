@@ -245,6 +245,21 @@ export class DecisionRunner {
         }
         decided += 1;
         actions[receipt.actionTendency] = (actions[receipt.actionTendency] ?? 0) + 1;
+        // Every committed cognitive episode gets an individual, structured audit log.
+        // The repository transaction is the durable source; this log makes the
+        // decision observable without exposing wallet secrets or full private state.
+        this.options.logger.info({
+          event: "agent_decision_recorded",
+          agentId: agent.id,
+          alias: agent.alias,
+          eventId: receipt.eventId,
+          sequence: receipt.sequence,
+          revision: receipt.revision,
+          actionTendency: receipt.actionTendency,
+          deliberated: receipt.deliberated,
+          duplicate: receipt.duplicate,
+          observedAt: snapshot.observedAt,
+        });
         // BUY remains a cognitive action but must never be submitted as a new on-chain offer.
         if ((receipt.actionTendency === "buy" || receipt.actionTendency === "sell") && this.options.executionEnabled) {
           try {
