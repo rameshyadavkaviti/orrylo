@@ -38,12 +38,54 @@ test("one market observation creates one independent decision episode per config
   const result = await runner.run();
   assert.equal(result.decided, 2);
   assert.equal((await repository.metrics()).episodes, 2);
-  const decisionLogs = logs.filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ count: number; decisions: Array<Record<string, unknown>> }>;
+  const normalizedLogs = logs.map((entry) => typeof entry === "string" ? JSON.parse(entry) as Record<string, unknown> : entry);
+  const decisionLogs = normalizedLogs.filter((entry) => (entry as { event?: string }).event === "agent_decisions_recorded") as Array<{ count: number; decisions: Array<Record<string, unknown>> }>;
   assert.equal(decisionLogs.length, 1, "a cycle emits one batched decision audit record");
   assert.equal(decisionLogs[0]!.count, 2);
   assert.deepEqual(new Set(decisionLogs[0]!.decisions.map((entry) => entry.alias)), new Set(["A", "B"]));
-  assert.ok(decisionLogs[0]!.decisions.every((entry) => typeof entry.eventId === "string" && typeof entry.actionTendency === "string"));
+  assert.ok(decisionLogs[0]!.decisions.every((entry) => typeof entry.eventId === "string" && typeof entry.actionTendency === "string" && entry.decisionCompleteness === "complete" && entry.decisionSchemaVersion === 1));
   assert.equal(JSON.stringify(logs).includes("S"), false);
+});
+
+test("persists the complete cognitive decision record, not only its receipt", async () => {
+  const repository = new InMemoryAgentRepository();
+  await repository.migrate();
+  const publicKey = Keypair.random().publicKey();
+  const seed = deriveCognitiveSeed("master-key-material-that-is-long-enough", publicKey, 1);
+  const agent = await repository.enroll({ alias: "COMPLETE_RECORD", publicKey, seed, state: createInitialState(seed) });
+  const receipt = await repository.applyEvolution(agent.id, {
+    eventId: "complete-decision-record:1",
+    type: "market_observation",
+    sequence: 1,
+    occurredAt: "2026-12-09T12:00:00.000Z",
+    source: "test",
+    context: {
+      contextTag: "rylo_xlm_market",
+      priceChange: 0.12,
+      scarcity: 0.7,
+      uncertainty: 0.55,
+      stakes: 0.6,
+      goalConflict: 0.5,
+      accountability: 1,
+      liquidityStress: 0.1,
+      marketPriceXlm: 0.0000024,
+    },
+  });
+  const decision = receipt.decision;
+  assert.ok(decision, "new episodes must include a complete decision payload");
+  assert.equal(decision.schemaVersion, 1);
+  assert.ok(decision.trace.stages.includes("memory_retrieval"));
+  assert.ok(decision.trace.stages.includes("deliberation_gate"));
+  assert.ok(typeof decision.trace.deterministicDraw === "number");
+  assert.ok(typeof decision.trace.deliberationProbability === "number");
+  assert.ok(typeof decision.actionDistribution.buy === "number");
+  assert.ok(typeof decision.actionDistribution.sell === "number");
+  const probabilityTotal = Object.values(decision.actionDistribution).reduce((sum, value) => sum + (value ?? 0), 0);
+  assert.ok(Math.abs(probabilityTotal - 1) < 0.00001);
+  assert.ok("state" in decision.deltas && "learnedPriors" in decision.deltas && "identity" in decision.deltas);
+  assert.ok(typeof decision.metrics.behavioralEntropy === "number");
+  assert.ok(typeof decision.metrics.effectiveLearningRate === "number");
+  assert.ok(Array.isArray(decision.retrievedMemoryIds));
 });
 
 test("processes configured agents with bounded concurrency while recording every episode", async () => {
