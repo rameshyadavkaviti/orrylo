@@ -38,6 +38,10 @@ test("one market observation creates one independent decision episode per config
   const result = await runner.run();
   assert.equal(result.decided, 2);
   assert.equal((await repository.metrics()).episodes, 2);
+  const decisionLogs = logs.filter((entry) => (entry as { event?: string }).event === "agent_decision_recorded") as Array<Record<string, unknown>>;
+  assert.equal(decisionLogs.length, 2, "each persisted agent episode must emit an individual audit record");
+  assert.deepEqual(new Set(decisionLogs.map((entry) => entry.alias)), new Set(["A", "B"]));
+  assert.ok(decisionLogs.every((entry) => typeof entry.eventId === "string" && typeof entry.actionTendency === "string"));
   assert.equal(JSON.stringify(logs).includes("S"), false);
 });
 
