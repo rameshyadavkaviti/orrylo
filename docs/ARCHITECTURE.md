@@ -14,7 +14,7 @@ Human market participants -------------------------------> Existing Stellar DEX 
 - VEYRIX is a separate historical project built around models of specific real humans. Do not reuse it as the new engine or import its private data/code.
 - ORRYLO's central objective is longitudinal improvement in human-like economic behavior by AI agents. This objective must be evaluated empirically; do not hard-code a claim of success.
 - Legacy human-profile-specific sleep/activity schedules and arbitrary trade-count quotas are not inherited. Economic risk, security, beneficial-ownership and market-integrity safeguards remain necessary.
-- Existing Stellar venues handle real matching and settlement; an ORRYLO system must not fabricate volume via related-wallet self-trading or coordinated artificial demand.
+- Existing Stellar venues handle real matching and settlement. ORRYLO may explicitly enable disclosed matching between its own AI-agent wallets as an internal research mechanism. These related-party fills must be attributed and reported separately; they are not external demand, organic third-party volume or independent price discovery. The system must not coordinate prices or counterparties to fabricate apparent external liquidity or market share.
 
 ## Railway and domains
 The informational site is deployed in isolated Railway project `orrylo-v2`. The old custom domains `orrylo.com` and `assets.orrylo.com` were removed from the legacy Railway service. Legacy signer services, storage and repository were not authorized for deletion. Cloudflare DNS and Railway ownership/certificate verification are separate steps.
