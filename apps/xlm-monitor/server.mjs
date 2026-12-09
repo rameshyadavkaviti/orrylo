@@ -146,6 +146,7 @@ async function getAggregate() {
 
 const indexHtml = join(root, "index.html");
 const appScript = join(root, "app.js");
+const styleSheet = join(root, "style.css");
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", "http://localhost");
@@ -164,10 +165,11 @@ createServer(async (req, res) => {
       const data = await getAggregate();
       return send(res, data.status === "no_accounts" ? 503 : 200, data);
     }
-    if (url.pathname !== "/" && url.pathname !== "/app.js") return send(res, 404, { error: "NOT_FOUND" });
+    if (url.pathname !== "/" && url.pathname !== "/app.js" && url.pathname !== "/style.css") return send(res, 404, { error: "NOT_FOUND" });
     const isScript = url.pathname === "/app.js";
-    const content = await readFile(isScript ? appScript : indexHtml);
-    res.writeHead(200, headers(isScript ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8"));
+    const isStyle = url.pathname === "/style.css";
+    const content = await readFile(isScript ? appScript : isStyle ? styleSheet : indexHtml);
+    res.writeHead(200, headers(isScript ? "text/javascript; charset=utf-8" : isStyle ? "text/css; charset=utf-8" : "text/html; charset=utf-8"));
     return res.end(req.method === "HEAD" ? "" : content);
   } catch (error) {
     console.error("XLM_MONITOR_REQUEST_ERROR", error instanceof Error ? error.name : "UnknownError");
