@@ -25,9 +25,11 @@ npm start
 
 Railway: set build command `npm run build` and start command `npm start`. Runtime honors `PORT` (default 3000); `/healthz` responds with JSON.
 
-## ORRYLO Agent Core
+## ORRYLO research and trading systems
 
-The isolated service in [`services/agent-core`](services/agent-core) remains a separate research runtime for persistent software-agent identities. It is not the editorial site's content engine, and the site must not imply unverified market activity or behavioral outcomes.
+The isolated service in [`services/agent-core`](services/agent-core) is the existing legacy research runtime for persistent software-agent identities; its documented market observer and execution adapter focus on RYLO/XLM. It is not the new multi-asset arbitrage engine.
+
+The owner-approved direction for the separate 24/7, multi-asset Stellar market-intelligence and arbitrage engine is documented in [`docs/MULTI_ASSET_ARBITRAGE_SPEC.md`](docs/MULTI_ASSET_ARBITRAGE_SPEC.md). It covers broad asset discovery without an arbitrary fixed asset/pair cap, event-driven and minute-level reevaluation, multi-hop and cross-venue opportunities, autonomous capital allocation under explicit risk controls, and verified settlement/P&L. This is an approved specification, not an implemented or profitable live system.
 
 ## Source of truth
 
