@@ -1,14 +1,18 @@
-# ORRYLO — Multi-Asset Autonomous Market & Arbitrage Specification
+# Independent Single-Agent Stellar Arbitrage Specification
 
 **Status:** OWNER-APPROVED PRODUCT DIRECTION; architecture specification, not implemented or permission to enable mainnet execution.
 **Decision date:** 2026-12-16
-**Supersedes:** Any assumption that ORRYLO's future trading intelligence is limited to RYLO/XLM, XLM/USDC, a fixed quote asset, a fixed pair list, or a small preselected token universe.
+**Product identity:** Standalone product, completely separate from ORRYLO.
+**Agent topology:** Exactly ONE high-quality autonomous arbitrage agent.
+**Infrastructure note:** This product currently uses this repository/Railway capacity solely because of infrastructure limitations. Hosting reuse does not imply ORRYLO ownership, integration, or runtime dependency.
 
-## 1. Product objective
+## 1. Product objective and identity
 
-Build a continuously operating autonomous Stellar market-intelligence and execution system that discovers, evaluates and can execute the best currently feasible buy, sell and swap opportunities across the broad universe of generally valid Stellar assets.
+Build one continuously operating autonomous Stellar arbitrage agent that discovers, evaluates and can execute the best currently feasible buy, sell, swap and arbitrage opportunities across the broad universe of generally valid Stellar assets and supported venues.
 
-The system must not be designed around a single asset, quote currency, trading pair, issuer, or arbitrage strategy. XLM, USDC, SHX, AQUA, yXLM, BTC representations on Stellar, ZARZ and emerging/trending assets are examples of assets/signals to discover and evaluate, not an exhaustive allowlist or a priority whitelist.
+This is a standalone product, not an ORRYLO subsystem or an extension of ORRYLO Agent Core. It must not inherit ORRYLO's branding, multi-agent identity/memory framework, database assumptions, RYLO/XLM-only observer or trading policies. Its architecture and deployment must remain portable away from ORRYLO infrastructure.
+
+There is exactly one agent. Do not create an agent swarm, multiple independent agents, agent-per-asset workers, or token-specific personas. Internal modules and bounded worker processes may support ingestion, computation and execution, but they are subordinate components of the same agent and do not possess independent goals, identities, capital allocation or trading authority. The single agent owns one integrated perception-analysis-decision-allocation-execution-reconciliation-learning loop.
 
 The objective is opportunity discovery and risk-adjusted net returns, not a promise or guarantee of profit.
 
@@ -25,8 +29,8 @@ The objective is opportunity discovery and risk-adjusted net returns, not a prom
 
 ## 3. Continuous observation and decision cadence
 
-- The market-intelligence service is intended to operate continuously, 24 hours a day, including weekends, subject to service availability and network health.
-- Evaluate the complete discovered universe concurrently through a scalable work scheduler. "Concurrent" means no asset/pair family is permanently excluded because another is being evaluated; use bounded workers, pagination, prioritization by freshness/volatility/market activity and fair scheduling to avoid overload.
+- The single agent is intended to operate continuously, 24 hours a day, including weekends, subject to service availability and network health.
+- Evaluate the complete discovered universe through scalable subordinate ingestion/compute workers. "Concurrent" means no asset/pair family is permanently excluded because another is being evaluated; use bounded workers, pagination, prioritization by freshness/volatility/market activity and fair scheduling to avoid overload. These workers are not autonomous agents and cannot make independent trading decisions.
 - Combine event-driven updates where supported with recurring minute-level refresh/re-evaluation. A minute snapshot is a baseline, not a reason to ignore faster material changes.
 - Re-evaluate candidate routes immediately when relevant order-book, AMM, trade, asset, balance, fee, or network-state evidence changes.
 - Maintain multi-timescale context: immediate/streaming changes, minute-level changes, and longer trend/history windows. Store source, ledger/sequence, observation time, freshness and provenance.
@@ -34,7 +38,7 @@ The objective is opportunity discovery and risk-adjusted net returns, not a prom
 
 ## 4. Market and strategy coverage
 
-The strategy engine must be extensible and must evaluate, at minimum:
+The single agent's strategy engine must be extensible and evaluate, at minimum:
 - direct asset-to-asset price discrepancies across Stellar order books and AMM pools;
 - triangular and multi-hop cycles across any eligible assets, not only cycles returning to XLM or USDC;
 - alternative path and venue combinations, including routes that traverse multiple pools/order books when supported;
@@ -55,13 +59,13 @@ For each candidate, calculate executable input/output amounts using current venu
 - partial-fill, offer-liability and settlement risks;
 - exposure concentration, asset/issuer risk and opportunity cost of locked capital.
 
-Rank by expected risk-adjusted net outcome, not headline percentage spread. A displayed spread, submitted offer, simulated quote, or internal agent-to-agent fill is not by itself realized profit.
+Rank by expected risk-adjusted net outcome, not headline percentage spread. A displayed spread, submitted offer, simulated quote, or internal fill is not by itself realized profit.
 
 Where possible, compose multi-leg operations atomically in one Stellar transaction. If a route cannot be executed atomically, model each leg's failure and inventory risk explicitly; do not treat it as a risk-free arbitrage.
 
 ## 6. Autonomous capital allocation
 
-The allocator may independently choose the asset, route, direction, size, timing and distribution of available capital. It must not be forced to keep capital in XLM or USDC.
+The one agent may independently choose the asset, route, direction, size, timing and distribution of available capital. It must not be forced to keep capital in XLM or USDC.
 
 Autonomy is bounded by owner-configured hard controls: per-trade and aggregate exposure, daily loss/drawdown, minimum free reserve, issuer/asset risk policy, stale-data rejection, emergency pause and transaction safety. These numeric parameters must be explicitly configured and tested before mainnet signing is enabled; they must never be invented by the model or inferred from a prompt.
 
@@ -69,13 +73,13 @@ The allocator must account for existing holdings and liabilities, avoid duplicat
 
 ## 7. Execution, verification and learning
 
-- Keep market discovery, strategy evaluation, capital allocation, signing/execution, and settlement/P&L reconciliation as separate components with typed interfaces.
-- Do not couple the arbitrage engine to Agent Core's legacy RYLO/XLM-only observer or decision loop.
+- Keep ingestion, market discovery, strategy evaluation, capital allocation, signing/execution, and settlement/P&L reconciliation as separable internal components under one agent authority and one decision loop.
+- Do not couple the arbitrage engine to ORRYLO Agent Core's legacy RYLO/XLM-only observer, identities, memory or decision loop.
 - Execution must use supported Stellar transactions/operations and verify preconditions, submission result, transaction inclusion, operation results and final balances.
 - An ambiguous submission outcome must trigger reconciliation before any retry; never blindly resubmit.
 - Persist every observation, candidate, rejection reason, decision, allocation, transaction, fill, fee and realized P&L with traceable identifiers.
 - Update performance and learning only from reconciled settlement outcomes, not submitted orders or simulated profits.
-- Attribute common-controller/internal fills separately from external fills. Never report internal activity as independent demand or external profit.
+- Attribute internal/common-controller fills separately from external fills. Never report internal activity as independent demand or external profit.
 
 ## 8. Required operating modes
 
@@ -88,6 +92,8 @@ The system must fail closed for execution while required controls or trustworthy
 
 ## 9. Acceptance criteria
 
+- Exactly one autonomous arbitrage agent; no multi-agent swarm or independent agent-per-asset topology.
+- Product identity and runtime are independent of ORRYLO; Railway/repository reuse is hosting only.
 - No hard-coded dependency on XLM, USDC, RYLO, or any single quote asset.
 - No arbitrary top-N asset/pair cutoff in the product universe.
 - Full asset identity includes issuer; duplicate tickers are never merged.
@@ -98,11 +104,11 @@ The system must fail closed for execution while required controls or trustworthy
 - Report simulated, submitted, filled, internal, external and realized-profit figures separately.
 - Mainnet execution remains disabled until configured limits and end-to-end verification are complete.
 
-## 10. Relationship to existing ORRYLO components
+## 10. Infrastructure and coexistence boundaries
 
-The existing Agent Core is a separate legacy research/runtime component whose documented market observer and offer adapter focus on RYLO/XLM. Preserve its historical implementation and records; do not misrepresent it as the new multi-asset arbitrage engine. The new engine may consume agent outputs through a deliberate interface later, but it must own its own market discovery, strategy, risk, execution and reconciliation responsibilities.
+This product currently resides in this repository and may run on ORRYLO's Railway capacity only as a temporary infrastructure workaround. This must not create dependency on ORRYLO's website, Agent Core, databases, wallet identities, signing services, or product roadmap. Keep environment variables, deployment services, data stores, observability and permissions isolated. Design for later migration to dedicated infrastructure without changing the product identity or single-agent architecture.
 
-The public editorial website remains separate and must not become the trading runtime, wallet custodian, or execution interface.
+ORRYLO's legacy Agent Core and public editorial website remain separate systems. Preserve their historical records; do not claim they are the arbitrage agent or that they implement this specification.
 
 ## 11. Non-goals and integrity
 
