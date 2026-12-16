@@ -1,35 +1,29 @@
-# ORRYLO — Agent instructions
+# Repository instructions
 
-This PUBLIC repository is the Source of Truth for ORRYLO.
+This repository is currently used as the Source of Truth and temporary hosting/deployment location for multiple distinct workstreams. Repository placement does not imply shared product identity, ownership, runtime, or architecture.
 
-## Public website direction (owner decision, 2026-12-08)
-- orrylo.com is a mobile-first editorial publication: a classic newspaper/magazine reading experience with modern responsive implementation using Next.js, React, TypeScript and Tailwind CSS.
-- The homepage is a news and article index with search, topic categories, date filters, featured story and article detail pages.
-- The public editorial site is a separate presentation layer. Do not imply that editorial stories are official ORRYLO research findings or market statements.
-- Preview content must be clearly identified as illustrative until replaced by sourced, fact-checked reporting. Never fabricate current events, sources, quotations, links or dates.
-- Preserve clear editorial standards: source attribution, publication/update dates, distinction between reporting and analysis, and corrections where appropriate.
-- Keep existing Stellar asset metadata/home-domain obligations intact. Do not remove issuer or asset verification records, alter token configuration, or introduce wallet purchase/trading functionality into the editorial website.
+## ORRYLO
+- ORRYLO's public website is a mobile-first editorial publication.
+- ORRYLO's legacy Agent Core is a separate research/runtime system. Preserve its history and do not treat it as the arbitrage engine.
+- Do not merge the independent arbitrage product's identity, roadmap, agent model, or runtime into ORRYLO's product scope.
+- Keep ORRYLO website, legacy Agent Core and the independent arbitrage engine clearly separated in documentation and code.
 
-## ORRYLO research and agent systems
-- ORRYLO's research objective includes autonomous software agents with independent identities, memory and experience-dependent economic decision-making. This is a research goal, not a claim that agents are human or conscious.
-- ORRYLO agents are NOT VEYRIX human-profile replicas. Do not import VEYRIX private code or participant data.
-- The owner has now approved the product direction for a separate, continuously operating, multi-asset Stellar market-intelligence and arbitrage engine. Follow `docs/MULTI_ASSET_ARBITRAGE_SPEC.md` as the active owner-approved specification.
-- The new engine must discover and evaluate the broad universe of generally valid Stellar assets and supported venues without an arbitrary fixed asset/pair count, fixed quote asset, or XLM/USDC/RYLO dependency. SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets are examples, not an exhaustive allowlist.
-- The engine is intended to observe and decide continuously 24/7, use event-driven updates where available and at least minute-level reevaluation, and evaluate all discovered assets fairly through scalable scheduling.
-- Keep asset discovery, market data, strategy, opportunity simulation, capital allocation, execution and settlement/P&L reconciliation as separate components. Do not bolt the new engine onto the legacy RYLO/XLM-only Agent Core observer.
-- Autonomous allocation is approved as a product objective, but live signing requires explicit numeric risk limits, verified execution controls, testing and separate owner approval. Do not invent risk parameters.
-- Distinguish architecture proposals from implemented capabilities. Record decisions in `docs/DECISIONS.md`; do not claim deployment, profitability or live execution without evidence.
+## Independent Stellar Arbitrage Agent — owner clarification, 2026-12-16
+- This is a standalone product, completely separate from ORRYLO. It is present in this repository only as a temporary infrastructure/deployment convenience because of Railway limitations. ORRYLO is a host/location, not the product owner, identity, parent system, or architecture.
+- The product consists of exactly ONE high-quality autonomous arbitrage agent. Do not design a multi-agent network, agent swarm, agent-per-asset, or ORRYLO-style persistent agent population.
+- One agent owns the integrated perception, market analysis, strategy selection, capital allocation, decision, execution and learning loop. Internal modules/services are allowed, but they serve this one agent and do not become independent agents.
+- The single agent must discover and continuously evaluate the broad universe of generally valid/discoverable Stellar assets and supported venues without arbitrary fixed asset/pair caps or a fixed quote asset. SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets are examples, not an exhaustive allowlist.
+- The agent is intended to operate continuously 24/7, use event-driven updates where available and at least minute-level full-universe reevaluation with fair scheduling.
+- Keep the engine independent of ORRYLO's Agent Core, identities, memories, database assumptions, trading policies and RYLO/XLM-only observer. Do not couple the two systems.
+- Autonomous trading is the product objective, bounded by explicit risk controls. Do not invent numeric risk parameters. Mainnet signing requires verified execution controls, testing, monitoring and separate owner approval.
+- Distinguish product specification from implementation. Never claim deployment, profitability or live execution without evidence.
 
-## Scope and integrity
-- The public website is not an exchange, custody service, trading runtime or agent dashboard.
-- Retain capital/security controls and market-integrity safeguards: no wash/self-trades, fabricated volume, deceptive demand or price manipulation.
-- Different AI agents, wallets or personas do not establish different beneficial owners. Attribute internal/common-controller and external fills truthfully.
-- Do not report submitted orders, simulated quotes or internal fills as realized external profit.
+## Security and market integrity
+- No wash/self-trades, fabricated volume, deceptive demand or price manipulation.
+- Attribute fills truthfully; distinguish internal/common-controller fills from external fills where applicable.
+- Never commit private keys, seeds, Railway secrets, confidential agreements, private wallet mappings or participant data.
 
-## Claims, privacy and security
-- Disclose AI participation clearly when discussing ORRYLO market research. Claims about actual market share require attributable executed trades, ownership mapping, a defined window and verifiable evidence.
-- Never commit private keys, seeds, Railway secrets, confidential agreements, private wallet mappings, or participant data.
-
-## Deployment and process
-- The public site deploys separately from trading/research services. Do not delete legacy storage, signer services or repositories as part of website work.
-- Record product decisions in `docs/DECISIONS.md` and distinguish approved direction, proposed architecture and implemented functionality.
+## Process
+- Record owner decisions in `docs/DECISIONS.md`.
+- Treat the independent arbitrage product specification as authoritative for that product only; it does not redefine ORRYLO.
+- Preserve historical records and legacy systems unless explicitly instructed otherwise.
