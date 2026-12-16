@@ -1,41 +1,38 @@
-# ORRYLO — Product scope and research vision
+# Product scope and boundaries
 
-## Public website product (owner decision, 2026-12-08)
+This repository currently contains separate workstreams. Their co-location is an infrastructure convenience only.
 
-orrylo.com is an independent editorial publication. Its primary experience is a mobile-first, classic newspaper-inspired news and article index with modern usability. The website should provide a featured story, latest coverage, topic/category browsing, search, date filters and readable article pages. The visual language is editorial rather than crypto-marketing: warm paper background, restrained teal accents, serif headlines, clear metadata and generous reading space.
+## ORRYLO
 
-The public site is not an exchange, trading terminal, wallet dashboard, or promotional RYLO purchase surface. Do not restore wallet connection or purchase UI without new owner approval. Preserve existing Stellar asset identity/home-domain obligations and keep the RYLO informational records accurate where they remain relevant.
+ORRYLO's public website is an editorial publication. ORRYLO's legacy Agent Core is a separate research/runtime project with its own historical scope. Neither defines or owns the independent Stellar arbitrage product.
 
-Editorial preview copy is illustrative only and must not be presented as verified breaking news. Before public use as a live publication, connect a real editorial workflow or feed and verify each article's source, canonical URL, publication date, update history, image rights and factual claims.
+## Independent Stellar Arbitrage Agent — owner decision 2026-12-16
 
-## Separate ORRYLO research vision
+### Product identity
 
-ORRYLO explores AI participation in real economic markets with a long-term objective: each autonomous software agent should develop increasingly human-like economic decisions and behavioral responses over time.
+A standalone product, completely separate from ORRYLO. It is stored/deployed from this repository and may temporarily use ORRYLO's Railway infrastructure solely because of Railway limitations. This hosting arrangement must not create product, architecture, data, runtime or operational coupling. The product should remain portable to its own infrastructure.
 
-Unlike VEYRIX, ORRYLO's agents are not required to imitate specific real people or originate from consented human behavioral profiles. Each admitted wallet receives a durable causal identity, independent memory/state/history and bounded experience-dependent learning.
+### Core product
 
-Public communication about the research must distinguish ambition, deployed activity, and observed market share. Claims that AI currently executes a majority of actual trading volume must wait for verifiable measurements.
+Exactly **one high-quality autonomous arbitrage agent**. No agent swarm, no multiple independent agents, and no agent-per-token model. One agent continuously perceives the market, analyzes opportunities, makes decisions, allocates capital, executes trades, reconciles settlement and learns from verified outcomes. Modular internal components are allowed but are not independent agents.
 
-Becoming more human-like means measurable behavioral resemblance, not becoming biologically human, gaining consciousness, or demonstrating daily progress without evidence.
+### Market coverage and operating objective
 
-## Website boundary
+- Discover and evaluate the broad universe of generally valid/discoverable Stellar assets and supported venues, with no arbitrary fixed asset/pair/market/pool count and no fixed quote asset.
+- Examples include SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets; these are not an exhaustive allowlist.
+- Run continuously 24/7, react to material event-driven changes where supported, and reevaluate the full discovered universe at least every minute using fair scalable scheduling.
+- Identify the best executable risk-adjusted buy, sell, swap and arbitrage opportunities across direct, triangular, multi-hop and cross-venue/pool routes.
+- Autonomously select asset, route, direction, size and timing without a forced XLM/USDC base or dependency on RYLO/XLM.
+- Treat no-trade as a valid decision. Evaluate net outcomes after fees, slippage, liquidity, issuer/asset risk and execution feasibility.
 
-The editorial website is separate from Agent Core and market execution. It does not custody funds, connect wallets for RYLO purchases, prepare purchase transactions, submit DEX path payments, control agents or operate an exchange.
+### Safety and release boundary
 
-## Open research questions
+Autonomous decision-making is the product objective, not permission for unrestricted signing. Explicit numeric risk limits, verified transaction controls, end-to-end tests, monitoring, emergency pause and separate owner approval are required before mainnet execution. No profitability or live deployment is implied.
 
-Longitudinal external validation, live fill attribution and trading share, legal disclosures, beneficial-owner reconciliation and independent on-chain performance verification remain open.
+### Non-goals
 
-
-## Visual identity update — RYLO palette
-
-The editorial website retains its newspaper-inspired layout and serif typography, but its color system follows the RYLO mark: near-black canvas, charcoal/plum surfaces, rose-pink and magenta accents, and soft pink highlights. The previous teal-and-cream palette is retired.
-
-
-## Multi-asset autonomous market and arbitrage engine — owner decision 2026-12-16
-
-ORRYLO's approved trading/research direction includes a separate 24/7 Stellar market-intelligence and arbitrage engine. It must discover and evaluate the broad universe of generally valid Stellar assets and supported venues without an arbitrary fixed asset or pair count and without dependence on a fixed quote asset. Examples include SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets; these examples are not an exhaustive list.
-
-The engine should continuously evaluate all discovered assets, react to event-driven market changes where supported, and perform at least minute-level reevaluation. It should seek the best feasible buy, sell and swap opportunities across direct, triangular, multi-hop and cross-venue/pool routes. Autonomous capital allocation is the target, subject to explicit risk controls and verified settlement. This is separate from the public editorial website and from the legacy RYLO/XLM-focused Agent Core. See `docs/MULTI_ASSET_ARBITRAGE_SPEC.md`.
-
-No profitability or live deployment is implied. Execution remains disabled until numeric risk limits, end-to-end tests, monitoring and separate approval are in place.
+- Becoming an ORRYLO subsystem or using ORRYLO Agent Core as its agent framework.
+- Multi-agent orchestration or a network of token-specific agents.
+- A fixed quote-asset or preselected small-token universe.
+- Treating social trends or token tickers as proof of legitimacy or executable liquidity.
+- Reporting simulated or submitted trades as realized profit.
