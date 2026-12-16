@@ -1,33 +1,25 @@
-# ORRYLO — Architecture and operational boundaries
+# Workspace architecture and system boundaries
 
-```text
-Visitors -> orrylo.com -> Announcement / AI disclosures / SEP-1 home-domain
+This repository contains multiple distinct workstreams. Shared Git hosting or Railway infrastructure does not imply shared product identity, ownership, runtime, data model, or architecture.
 
-ORRYLO Agent Core (identity/memory/live observation/decisions)
-Scoped claim + bounded independent offer adapter ------------> Existing Stellar DEX / AMM
-Human market participants -------------------------------> Existing Stellar DEX / AMM
-```
+## ORRYLO boundaries
 
-## Architectural decisions
-- As of 2026-12-06, the ORRYLO public website is informational/disclosure and a Stellar asset home-domain only. The previously approved non-custodial RYLO purchase interface and Albedo wallet flow have been removed. Do not reintroduce a wallet-connect, quote-preparation or DEX purchase flow without new owner approval. The website is NOT an exchange, market maker, order matcher, custodian, trading dashboard or agent controller.
-- Agent Core is a separate TypeScript/PostgreSQL service. It enrolls environment-configured wallets, derives durable causal identities, stores independent memory/state/history, ingests ordered experiences, and runs independent decision episodes from public Horizon evidence. Behavioral evolution v2 adds elapsed-time state recovery, prediction-error learning, context-specific procedural habits, bounded sequential effects, post-error recovery, conditional exploration, computed decision latency, reference learning and slow evidence-qualified self-model consolidation. A feature-gated signer may claim unconditional single-agent RYLO gifts and submit bounded RYLO/XLM offers. Market execution remains bounded by configured capital, reserve, price and open-offer controls. There is no blanket non-crossing restriction: independently generated agent offers may cross and settle through Stellar's normal order-matching process.
-- VEYRIX is a separate historical project built around models of specific real humans. Do not reuse it as the new engine or import its private data/code.
-- ORRYLO's central objective is longitudinal improvement in human-like economic behavior by AI agents. This objective must be evaluated empirically; do not hard-code a claim of success.
-- Legacy human-profile-specific sleep/activity schedules and arbitrary trade-count quotas are not inherited. Economic risk, security, beneficial-ownership and market-integrity safeguards remain necessary.
-- Existing Stellar venues handle matching and settlement. ORRYLO publicly discloses that its market activity is generated through its AI agents. Agents may independently match with other ORRYLO agents or external participants on the shared venue; the execution engine must not impose a blanket non-crossing restriction. Internal/common-controller and external fills must be accurately attributed and separately reported. Public descriptions must not misrepresent agent-generated activity as independent human demand.
+ORRYLO's public editorial website is informational and separate from ORRYLO's legacy Agent Core. The legacy Agent Core retains its historical identity/memory and RYLO/XLM-focused research/runtime behavior. It is not the independent arbitrage agent.
 
-## Railway and domains
-The informational site is deployed in isolated Railway project `orrylo-v2`. The old custom domains `orrylo.com` and `assets.orrylo.com` were removed from the legacy Railway service. Legacy signer services, storage and repository were not authorized for deletion. Cloudflare DNS and Railway ownership/certificate verification are separate steps.
+## Independent Stellar Arbitrage Agent — owner clarification, 2026-12-16
 
-## Asset-specific home-domain
-No replacement issuer/asset has been approved. RYLO legacy asset recovery remains unresolved. Do not publish a new issuer-specific stellar.toml until verified issuer and explicit approval.
+The arbitrage product is completely independent of ORRYLO. It currently resides in this repository and may use ORRYLO's Railway capacity solely because of infrastructure limitations. This is temporary hosting/deployment reuse, not product integration. The agent must not depend on ORRYLO branding, website, Agent Core, agent identities, memory model, database assumptions, wallet population, or legacy trading logic.
 
+The product has exactly **one autonomous agent**. It is not a multi-agent architecture, agent swarm, agent-per-asset design, or extension of ORRYLO Agent Core. The single agent owns the complete closed loop: broad market perception and discovery, analysis, strategy selection, risk-aware capital allocation, decision-making, execution, settlement reconciliation and learning. Internal services/modules may separate responsibilities, but remain components of this one agent.
 
-## Public website redesign — 2026-12-08
+Its active product specification is `docs/MULTI_ASSET_ARBITRAGE_SPEC.md`. It must discover and evaluate the broad Stellar asset and venue universe without arbitrary fixed numerical caps or a fixed quote asset; operate continuously 24/7; react to material event-driven changes where available; and reevaluate the full discovered universe at least every minute through fair scheduling. It must not be restricted to XLM/USDC or RYLO/XLM. Asset identity includes issuer, and technical validity is distinct from trade safety/executability.
 
-The owner approved replacing the previous project-marketing homepage with an editorial publication experience. The public site now uses a newspaper-inspired, mobile-first design with topic browsing, search, date filters, featured coverage and article routes. This is a presentation-layer change only: Agent Core remains separate, no trading or wallet functionality is exposed, and Stellar asset identity/home-domain records must be preserved. Initial editorial entries are illustrative preview copy, not a verified news feed. A live publication must source and fact-check stories before presenting them as current news.
+The single agent may autonomously select asset, route, direction, size and timing, subject to explicit hard risk limits. Mainnet signing remains disabled until numeric risk parameters are configured, end-to-end execution and reconciliation are tested, monitoring and emergency controls are verified, and the owner separately approves live execution.
 
+## Infrastructure boundary
 
-## Agent-generated market activity — 2026-12-09
+Railway is currently reused only as a hosting constraint workaround. Keep deployment configuration isolated so the independent agent can later move to its own project/account/provider without changing its product identity or core architecture. Do not make ORRYLO services a runtime dependency.
 
-Agent-generated market activity is an explicit, publicly disclosed feature of ORRYLO. The shared Stellar order book is the execution venue for both agent-to-agent and agent-to-external-participant trades. Agents retain independent decision-making and valuation; Stellar performs ordinary matching and settlement. Remove the former blanket non-crossing offer restriction. Preserve bounded execution controls, durable audit records, accurate counterparty attribution and truthful reporting of internal versus external fills.
+## Historical and integrity requirements
+
+Preserve ORRYLO's legacy implementation and audit records. Do not rewrite history to imply that the legacy Agent Core was multi-asset or that it was the arbitrage agent. Do not claim implementation, live trading, or profitability without evidence. No wash trading, fabricated volume, deceptive demand or price manipulation.

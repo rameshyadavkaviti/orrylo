@@ -1,34 +1,29 @@
-# ORRYLO — Agent instructions
+# Repository instructions
 
-This PUBLIC repository is the Source of Truth for ORRYLO.
+This repository is currently used as the Source of Truth and temporary hosting/deployment location for multiple distinct workstreams. Repository placement does not imply shared product identity, ownership, runtime, or architecture.
 
-## Public website direction (owner decision, 2026-12-08)
-- orrylo.com is being redesigned as a mobile-first editorial publication: a classic newspaper/magazine reading experience with modern responsive implementation using Next.js, React, TypeScript and Tailwind CSS.
-- The homepage is a news and article index with search, topic categories, date filters, featured story and article detail pages.
-- The public editorial site is a separate presentation layer. Do not imply that editorial stories are official ORRYLO research findings or market statements.
-- Preview content must be clearly identified as illustrative until replaced by sourced, fact-checked reporting. Never fabricate current events, sources, quotations, links or dates.
-- Preserve clear editorial standards: source attribution, publication/update dates, distinction between reporting and analysis, and corrections where appropriate.
-- The previous dark crypto-project landing page and its Vision/Technology/RYLO/Transparency/Status navigation are no longer the public homepage design. Do not restore that interface without owner approval.
-- Keep the existing Stellar asset metadata/home-domain obligations intact. Do not remove issuer or asset verification records, alter token configuration, or introduce wallet purchase/trading functionality as part of this redesign.
+## ORRYLO
+- ORRYLO's public website is a mobile-first editorial publication.
+- ORRYLO's legacy Agent Core is a separate research/runtime system. Preserve its history and do not treat it as the arbitrage engine.
+- Do not merge the independent arbitrage product's identity, roadmap, agent model, or runtime into ORRYLO's product scope.
+- Keep ORRYLO website, legacy Agent Core and the independent arbitrage engine clearly separated in documentation and code.
 
-## ORRYLO research project
-ORRYLO separately explores a market on existing Stellar venues in which AI trading agents may account for a substantial share of activity, with that AI participation disclosed openly. The defining research objective is for individual agents to progressively develop more human-like economic behavior and decision-making over time. This is a research goal, not a verified claim that improvement occurs every day, that agents are human, or that they are conscious.
+## Independent Stellar Arbitrage Agent — owner clarification, 2026-12-16
+- This is a standalone product, completely separate from ORRYLO. It is present in this repository only as a temporary infrastructure/deployment convenience because of Railway limitations. ORRYLO is a host/location, not the product owner, identity, parent system, or architecture.
+- The product consists of exactly ONE high-quality autonomous arbitrage agent. Do not design a multi-agent network, agent swarm, agent-per-asset, or ORRYLO-style persistent agent population.
+- One agent owns the integrated perception, market analysis, strategy selection, capital allocation, decision, execution and learning loop. Internal modules/services are allowed, but they serve this one agent and do not become independent agents.
+- The single agent must discover and continuously evaluate the broad universe of generally valid/discoverable Stellar assets and supported venues without arbitrary fixed asset/pair caps or a fixed quote asset. SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets are examples, not an exhaustive allowlist.
+- The agent is intended to operate continuously 24/7, use event-driven updates where available and at least minute-level full-universe reevaluation with fair scheduling.
+- Keep the engine independent of ORRYLO's Agent Core, identities, memories, database assumptions, trading policies and RYLO/XLM-only observer. Do not couple the two systems.
+- Autonomous trading is the product objective, bounded by explicit risk controls. Do not invent numeric risk parameters. Mainnet signing requires verified execution controls, testing, monitoring and separate owner approval.
+- Distinguish product specification from implementation. Never claim deployment, profitability or live execution without evidence.
 
-ORRYLO agents are NOT VEYRIX human-profile replicas. They need not be derived from real individuals. The owner will provide detailed cognitive architecture and implementation requirements; do not invent them or build an execution engine without instruction.
+## Security and market integrity
+- No wash/self-trades, fabricated volume, deceptive demand or price manipulation.
+- Attribute fills truthfully; distinguish internal/common-controller fills from external fills where applicable.
+- Never commit private keys, seeds, Railway secrets, confidential agreements, private wallet mappings or participant data.
 
-## Scope and boundaries
-- The public website is an editorial publication; Agent Core and Stellar asset records remain separate project components.
-- No exchange, custody, matching engine, autonomous trading runtime or agent dashboard on the public editorial website.
-- Do not restore RYLO purchase UI without new owner approval.
-- Retain capital/security controls and market-integrity safeguards: no wash/self-trades, coordinated controlled-wallet fake volume, deceptive demand, or price manipulation.
-- Different AI agents, wallets or personas do not establish different beneficial owners. Describe control truthfully.
-
-## Claims, privacy and security
-- Disclose AI participation clearly when discussing ORRYLO market research. Do not assert majority actual trades are AI-generated without verified trade data and a defined measurement window.
-- Describe human-like behavioral evolution as an objective until longitudinal evaluation supports observed progress.
-- Never commit VEYRIX private code, human participant data, consent records, private wallet mappings, keys, seeds, Railway secrets, or confidential agreements.
-
-## Deployment and process
-- Public site deploys from this repo to isolated Railway project `orrylo-v2`.
-- Do not delete legacy storage, signer services or repositories as part of a website redesign.
-- Record product decisions in `docs/DECISIONS.md` and distinguish proposed architecture from approved implementation.
+## Process
+- Record owner decisions in `docs/DECISIONS.md`.
+- Treat the independent arbitrage product specification as authoritative for that product only; it does not redefine ORRYLO.
+- Preserve historical records and legacy systems unless explicitly instructed otherwise.

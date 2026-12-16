@@ -1,34 +1,20 @@
-# ORRYLO — Editorial publication and research project
+# Repository workspace — ORRYLO and independent Stellar arbitrage
 
-ORRYLO's public website is being redesigned as a mobile-first editorial publication inspired by classic newspapers and modern digital magazines. The homepage centers on news and articles, with a featured story, latest coverage, topic categories, search, date filters and dedicated reading pages.
+This repository currently hosts distinct workstreams. Their co-location is an infrastructure convenience, not a shared product identity or architecture.
 
-## Public site
+## ORRYLO
+ORRYLO's public website is a mobile-first editorial publication. Its legacy Agent Core is a separate research/runtime system. Neither is the independent arbitrage product described below.
 
-- Next.js App Router, React 19, TypeScript/TSX, Tailwind CSS.
-- Editorial visual system: warm paper background, serif headlines, restrained teal accents, compact metadata and mobile-first layouts.
-- Routes: `/`, `/search`, `/about`, `/category/[slug]`, and `/article/[slug]`.
-- Editorial seed content in `lib/editorial.ts` is illustrative preview copy, not a verified live news feed. Replace it with sourced and fact-checked articles before presenting the site as a live newsroom.
-- No wallet purchase, trading, custody or agent-control UI.
-- Existing Stellar asset records and home-domain obligations must remain intact.
+## Independent Stellar Arbitrage Agent
 
-## Run
+This is a **standalone product, completely separate from ORRYLO**. It is stored and may be deployed from this repository only because of current Railway infrastructure limitations. ORRYLO is not its parent product, owner, agent framework, or runtime dependency.
 
-Requires Node.js 22.12+.
+The product is exactly **one high-quality autonomous arbitrage agent**—not a swarm or multi-agent system. One integrated agent continuously discovers and evaluates the broad Stellar asset/market universe, identifies the best executable risk-adjusted opportunities, allocates available capital, and executes/reconciles decisions subject to explicit safety controls.
 
-```sh
-npm install
-npm run dev
-npm run typecheck
-npm run build
-npm start
-```
+Its owner-approved specification is in [`docs/MULTI_ASSET_ARBITRAGE_SPEC.md`](docs/MULTI_ASSET_ARBITRAGE_SPEC.md). It covers broad asset discovery without arbitrary fixed caps or a fixed quote asset; examples include SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets. The agent is intended to operate 24/7, react to material event-driven updates and reevaluate the full discoverable universe at least every minute.
 
-Railway: set build command `npm run build` and start command `npm start`. Runtime honors `PORT` (default 3000); `/healthz` responds with JSON.
+The specification is a product direction, not evidence of implementation, profitability, deployment or authorization for mainnet signing. Numeric risk controls, end-to-end tests, monitoring and separate execution approval are prerequisites.
 
-## ORRYLO Agent Core
+## Repository guidance
 
-The isolated service in [`services/agent-core`](services/agent-core) remains a separate research runtime for persistent software-agent identities. It is not the editorial site's content engine, and the site must not imply unverified market activity or behavioral outcomes.
-
-## Source of truth
-
-Read [`AGENTS.md`](AGENTS.md), [product scope](docs/PRODUCT_SCOPE.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md), [claims](docs/CLAIMS_AND_EVIDENCE.md), [integrity](docs/MARKET_INTEGRITY.md), and [deployment](docs/DEPLOYMENT.md). Keep research claims evidence-qualified and do not expose private keys, participant data or secrets.
+Read [`AGENTS.md`](AGENTS.md), [product scope](docs/PRODUCT_SCOPE.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md), and the [arbitrage specification](docs/MULTI_ASSET_ARBITRAGE_SPEC.md). Keep the independent agent architecturally isolated from ORRYLO's website and legacy Agent Core. Never expose private keys, participant data or secrets.
