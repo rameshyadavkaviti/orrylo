@@ -30,3 +30,12 @@ Longitudinal external validation, live fill attribution and trading share, legal
 ## Visual identity update — RYLO palette
 
 The editorial website retains its newspaper-inspired layout and serif typography, but its color system follows the RYLO mark: near-black canvas, charcoal/plum surfaces, rose-pink and magenta accents, and soft pink highlights. The previous teal-and-cream palette is retired.
+
+
+## Multi-asset autonomous market and arbitrage engine — owner decision 2026-12-16
+
+ORRYLO's approved trading/research direction includes a separate 24/7 Stellar market-intelligence and arbitrage engine. It must discover and evaluate the broad universe of generally valid Stellar assets and supported venues without an arbitrary fixed asset or pair count and without dependence on a fixed quote asset. Examples include SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets; these examples are not an exhaustive list.
+
+The engine should continuously evaluate all discovered assets, react to event-driven market changes where supported, and perform at least minute-level reevaluation. It should seek the best feasible buy, sell and swap opportunities across direct, triangular, multi-hop and cross-venue/pool routes. Autonomous capital allocation is the target, subject to explicit risk controls and verified settlement. This is separate from the public editorial website and from the legacy RYLO/XLM-focused Agent Core. See `docs/MULTI_ASSET_ARBITRAGE_SPEC.md`.
+
+No profitability or live deployment is implied. Execution remains disabled until numeric risk limits, end-to-end tests, monitoring and separate approval are in place.
