@@ -102,3 +102,14 @@ Behavioral realism remains evidence-driven: preserve agent-specific stable trait
 ## Supersession and historical-record policy — 2026-12-16
 
 Earlier RYLO/XLM-only and fixed-pair assumptions are superseded for the new arbitrage engine. Preserve historical decision records and the existing Agent Core implementation as historical/current separate components; do not erase audit history or claim that old behavior was multi-asset. Active specifications must follow `docs/MULTI_ASSET_ARBITRAGE_SPEC.md`.
+
+
+## Product-boundary correction — 2026-12-16 (supersedes ambiguous wording above)
+
+The multi-asset arbitrage initiative is **not an ORRYLO product, subsystem, agent network, or extension of ORRYLO Agent Core**. It is a standalone product. Its presence in this repository and use of ORRYLO's Railway capacity are temporary infrastructure conveniences caused by Railway limitations only. ORRYLO is a host location, not the product identity, owner, architecture, or runtime dependency.
+
+The product has exactly **one high-quality autonomous arbitrage agent**. It is not a swarm, a multi-agent system, or one agent per asset. One integrated agent owns market perception, analysis, strategy selection, capital allocation, decisions, execution, settlement reconciliation and learning. Internal modules/workers may assist with computation and ingestion but have no independent agent identity, goals, capital allocation or trading authority.
+
+The single agent must discover and continuously evaluate the broad Stellar asset universe and supported venues, without arbitrary fixed asset/pair caps or a fixed quote asset; operate 24/7; react to material event-driven changes where available; and reevaluate the complete discovered universe at least every minute. It must remain independent of ORRYLO Agent Core's RYLO/XLM observer, identities, memory, data model and policies.
+
+This correction supersedes any earlier language that described the arbitrage engine as an ORRYLO-approved system or implied ORRYLO ownership/integration. Preserve ORRYLO's existing product and historical records unchanged. See `docs/MULTI_ASSET_ARBITRAGE_SPEC.md` for the standalone product specification. Repository co-location and Railway reuse do not imply shared architecture. No implementation, deployment, profitability or live signing is implied by this decision.
