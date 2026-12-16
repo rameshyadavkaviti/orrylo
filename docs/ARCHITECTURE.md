@@ -31,3 +31,14 @@ The owner approved replacing the previous project-marketing homepage with an edi
 ## Agent-generated market activity — 2026-12-09
 
 Agent-generated market activity is an explicit, publicly disclosed feature of ORRYLO. The shared Stellar order book is the execution venue for both agent-to-agent and agent-to-external-participant trades. Agents retain independent decision-making and valuation; Stellar performs ordinary matching and settlement. Remove the former blanket non-crossing offer restriction. Preserve bounded execution controls, durable audit records, accurate counterparty attribution and truthful reporting of internal versus external fills.
+
+
+## Multi-asset autonomous market and arbitrage direction — 2026-12-16
+
+The owner approved a separate multi-asset Stellar market-intelligence and arbitrage engine. Its active specification is `docs/MULTI_ASSET_ARBITRAGE_SPEC.md`. This supersedes any assumption that future ORRYLO trading intelligence is restricted to RYLO/XLM, XLM/USDC, a fixed quote asset, or a hard-coded pair list.
+
+The new engine must discover the broad universe of generally valid Stellar assets and supported venues without an arbitrary fixed numerical cap on assets, pairs, markets, pools or observations. SHX, AQUA, yXLM, Stellar BTC representations, ZARZ and emerging/trending assets are examples, not a whitelist. Full asset identity includes issuer, not ticker alone. Asset validity and execution eligibility are separate: issuer controls, authorization, freeze/transfer restrictions, trustlines, liquidity, depth, freshness and route feasibility must be evaluated.
+
+The service is intended to run continuously 24/7, use event-driven refresh where available and at least minute-level reevaluation, and fairly schedule the entire discovered universe. The architecture separates discovery, market data, strategy, simulation, risk/capital allocation, execution and settlement/P&L reconciliation. It can evaluate direct discrepancies, triangular and multi-hop cycles, cross-pool/venue routes and trend context. It must not depend on the legacy RYLO/XLM-only Agent Core observer.
+
+Autonomous capital allocation is an approved product objective, not permission for unrestricted mainnet signing. Explicit numeric risk limits, tests, monitoring and separate execution approval remain prerequisites. This is an approved direction/specification, not a claim that the engine is implemented or profitable.
