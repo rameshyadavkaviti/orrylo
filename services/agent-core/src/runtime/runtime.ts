@@ -118,7 +118,7 @@ export async function startRuntime(options: {
     signerForPublicKey: signer,
     executeTrade: (intent, keypair) => riskController
       ? riskController.runIfAllowed(intent.publicKey, intent.action, () => tradeExecutor.execute(intent, keypair))
-      : Promise.resolve({ status: "blocked", reason: "GLOBAL_RISK_UNAVAILABLE" }),
+      : Promise.resolve({ status: "blocked", reason: "GLOBAL_RISK_UNAVAILABLE" } as const),
     executionEnabled: config.executionEnabled,
     referencePriceXlm: config.referencePriceXlm,
   });
