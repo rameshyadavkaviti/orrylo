@@ -96,7 +96,9 @@ export function buildServer({ config, repository, riskStore, logger = true }: Se
     if (config.executionEnabled && !config.paused && riskStore) {
       try {
         riskState = await riskStore.get();
-        riskStoreHealthy = Boolean(riskState && riskState.status === "armed");
+        const observationAgeMs = riskState ? Date.now() - Date.parse(riskState.observedAt) : Number.POSITIVE_INFINITY;
+        riskStoreHealthy = Boolean(riskState && riskState.status === "armed" &&
+          Number.isFinite(observationAgeMs) && observationAgeMs >= 0 && observationAgeMs <= 60_000);
       } catch {
         riskStoreHealthy = false;
       }
