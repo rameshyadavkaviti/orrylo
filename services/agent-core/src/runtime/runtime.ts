@@ -124,6 +124,7 @@ export async function startRuntime(options: {
           ryloBalance: portfolio.ryloBalance,
           openBuyCommitmentXlm: portfolio.openBuyCommitmentXlm ?? 0,
           unsupportedAssets: portfolio.unsupportedAssets ?? [],
+          lastModifiedLedger: portfolio.lastModifiedLedger ?? 0,
         } : undefined)
       : Promise.resolve(),
 
