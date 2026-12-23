@@ -186,7 +186,8 @@ export class GlobalRiskController {
         if (portfolio.unsupportedAssets.length > 0) {
           throw new Error("UNSUPPORTED_ASSET_IN_AGENT_WALLET");
         }
-        const equityXlm = portfolio.nativeBalanceXlm + portfolio.ryloBalance * mid;
+        // Value long RYLO inventory at the executable bid, not the midpoint.
+        const equityXlm = portfolio.nativeBalanceXlm + portfolio.ryloBalance * bid;
         if (!Number.isFinite(equityXlm) || equityXlm < 0) {
           throw new Error("INVALID_AGENT_EQUITY");
         }
