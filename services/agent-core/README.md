@@ -55,7 +55,7 @@ This service establishes mechanisms and measurements, not proof of consciousness
 Live trading is additionally gated by a persistent system-wide risk controller:
 
 - On the first successful pre-trade risk check, it stores a one-time baseline for every configured agent wallet in PostgreSQL `system_status` (`global_risk`). The baseline is not reset on process restarts.
-- Equity is marked in XLM as each wallet's native XLM balance plus its RYLO balance at the midpoint of a fresh, two-sided RYLO/XLM order book. The mark is accepted only with at least 5 RYLO depth on both sides and a spread no wider than 10%. Every configured wallet must be readable and must not hold unsupported non-RYLO assets; otherwise new trades fail closed.
+- Equity is marked in XLM as each wallet's native XLM balance plus its RYLO balance at the best executable bid from a fresh, two-sided RYLO/XLM order book. The mark is accepted only with at least 5 RYLO depth on both sides and a spread no wider than 10%. Every configured wallet must be readable and must not hold unsupported non-RYLO assets; otherwise new trades fail closed.
 - Loss is the sum of each wallet's positive drawdown from its own baseline. Gains in one wallet do not offset losses in another. The 15 XLM system budget is allocated to agents in proportion to their baseline equity; reaching an agent's allocation stops that agent and cancels its RYLO/XLM offers.
 - At 15 XLM gross system drawdown, the global circuit breaker latches, blocks all new trades and attempts to cancel all configured agents' RYLO/XLM offers. It does not auto-reset after a restart or market recovery.
 - Aggregate outstanding BUY-offer commitment is also capped at 15 XLM. This is a separate exposure guard, not realized P&L.
