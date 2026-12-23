@@ -64,6 +64,7 @@ function controllerOptions(overrides: Partial<ConstructorParameters<typeof Globa
       ryloBalance: 0,
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
+      lastModifiedLedger: 1,
     }),
     signerForPublicKey: (publicKey: string) => keys.get(publicKey),
     cancelAllOffers: async () => ({ status: "submitted" as const, removed: 1 }),
@@ -136,10 +137,10 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
 
   assert.equal((await controller.refresh()).allowed, true);
   await controller.observePortfolio(walletA, {
-    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [],
+    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
   });
   await controller.observePortfolio(walletB, {
-    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [],
+    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
   });
 
   const risk = await controller.refresh();
@@ -171,7 +172,7 @@ test("agent-specific proportional loss budget stops only the affected agent", as
 
   assert.equal((await controller.refresh()).allowed, true);
   await controller.observePortfolio(walletA, {
-    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [],
+    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
   });
   const risk = await controller.refresh();
   assert.equal(risk.status, "armed");
@@ -243,7 +244,7 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       base_amount: "10",
       counter_amount: "1",
       base_is_seller: true,
-      ledger_close_time: new Date().toISOString(),
+      ledger: 2,
     }] : [];
     return new Response(JSON.stringify({ _embedded: { records } }), {
       status: 200,
