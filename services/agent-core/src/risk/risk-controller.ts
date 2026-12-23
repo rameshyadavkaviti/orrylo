@@ -79,6 +79,7 @@ export class GlobalRiskController {
   private lastFullCheckAt = 0;
   private cachedState: GlobalRiskState | null = null;
   private pendingBuyCommitmentXlm = 0;
+  private lastEmergencySweepAt = 0;
 
   constructor(private readonly options: {
     repository: AgentRepository;
@@ -263,6 +264,8 @@ export class GlobalRiskController {
   }
 
   private async handleGlobalTrip(state: GlobalRiskState): Promise<void> {
+    if (Date.now() - this.lastEmergencySweepAt < 30_000) return;
+    this.lastEmergencySweepAt = Date.now();
     const agents = (await this.options.repository.list()).filter((agent) => agent.configured);
     this.options.logger.error({
       event: "global_risk_kill_switch",
