@@ -7,8 +7,8 @@ import { PostgresGlobalRiskStore } from "./risk/risk-store.js";
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const repository = PostgresAgentRepository.connect(config.databaseUrl);
-  const server = buildServer({ config, repository });
   const riskStore = config.executionEnabled ? new PostgresGlobalRiskStore(config.databaseUrl) : undefined;
+  const server = buildServer({ config, repository, riskStore });
   const runtime = await startRuntime({ config, repository, env: process.env, server, logger: console, riskStore });
   const shutdown = async () => {
     await runtime.stop();
