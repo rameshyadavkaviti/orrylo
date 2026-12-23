@@ -80,10 +80,15 @@ function createBaseline(input: GlobalRiskSnapshotInput): GlobalRiskState {
   }
   if (!(baselineEquityXlm > 0)) throw new Error("ZERO_BASELINE_EQUITY");
 
+  const agentTrippedPublicKeys: string[] = [];
   for (const publicKey of walletPublicKeys) {
     agentLossLimitsXlm[publicKey] = GLOBAL_MAX_LOSS_XLM *
       (agentBaselines[publicKey]! / baselineEquityXlm);
+    if (agentRiskUtilizationXlm[publicKey]! >= agentLossLimitsXlm[publicKey]! - 1e-7) {
+      agentTrippedPublicKeys.push(publicKey);
+    }
   }
+  const tripped = openBuyCommitmentXlm >= GLOBAL_MAX_LOSS_XLM - 1e-7;
 
   return {
     version: 1,
@@ -92,18 +97,18 @@ function createBaseline(input: GlobalRiskSnapshotInput): GlobalRiskState {
     lossXlm: 0,
     riskUtilizationXlm: openBuyCommitmentXlm,
     maxLossXlm: GLOBAL_MAX_LOSS_XLM,
-    status: "armed",
+    status: tripped ? "tripped" : "armed",
     walletPublicKeys,
     agentBaselines,
     agentCurrentEquityXlm,
     agentLossXlm,
     agentRiskUtilizationXlm,
     agentLossLimitsXlm,
-    agentTrippedPublicKeys: [],
+    agentTrippedPublicKeys,
     openBuyCommitmentXlm,
     observedAt: input.observedAt,
-    triggeredAt: null,
-    triggerReason: null,
+    triggeredAt: tripped ? input.observedAt : null,
+    triggerReason: tripped ? "GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED" : null,
   };
 }
 
