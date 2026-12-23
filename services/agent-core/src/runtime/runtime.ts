@@ -77,7 +77,11 @@ export async function startRuntime(options: {
         cancelAllOffers: (publicKey, keypair) => tradeExecutor.cancelAllOffers(publicKey, keypair),
         logger,
         maxOrderXlm: config.executionMaxTradeXlm,
-        refreshIntervalMs: 10_000,
+        maxPortfolioAgeMs: config.decisionIntervalMs + 60_000,
+        horizonUrl: config.horizonUrl,
+        ryloCode: config.ryloCode,
+        ryloIssuer: config.ryloIssuer,
+        refreshIntervalMs: 15_000,
       })
     : undefined;
 
@@ -113,7 +117,15 @@ export async function startRuntime(options: {
     repository,
     observe: () => marketObserver.observe(),
     logger,
-    inspectPortfolio: (publicKey) => tradeExecutor.inspect(publicKey),
+    inspectPortfolio: (publicKey) => tradeExecutor.inspectEquity(publicKey),
+    onPortfolioSnapshot: (publicKey, portfolio) => riskController
+      ? riskController.observePortfolio(publicKey, portfolio ? {
+          nativeBalanceXlm: portfolio.nativeBalanceXlm,
+          ryloBalance: portfolio.ryloBalance,
+          openBuyCommitmentXlm: portfolio.openBuyCommitmentXlm ?? 0,
+          unsupportedAssets: portfolio.unsupportedAssets ?? [],
+        } : undefined)
+      : Promise.resolve(),
 
     signerForPublicKey: signer,
     executeTrade: (intent, keypair) => riskController
