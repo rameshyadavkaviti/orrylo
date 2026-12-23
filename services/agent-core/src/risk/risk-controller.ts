@@ -8,7 +8,6 @@ import {
   type GlobalRiskSnapshotInput,
   type GlobalRiskState,
   type GlobalRiskStore,
-  type WalletRiskEquity,
 } from "./risk-store.js";
 
 interface RiskAgent {
@@ -141,7 +140,8 @@ export class GlobalRiskController {
       this.portfolioCache.set(publicKey, { ...portfolio, observedAtMs: Date.now() });
       this.pendingBuyByWallet.delete(publicKey);
       this.stateDirty = true;
-      if (this.cachedState && this.lastMarkPriceXlm !== null) {
+      if (this.cachedState && this.lastMarkPriceXlm !== null &&
+          this.hasCompletePortfolio(this.cachedState.walletPublicKeys)) {
         await this.persistCachedSnapshot(new Date().toISOString());
       }
     });
@@ -210,6 +210,7 @@ export class GlobalRiskController {
   private async refreshUnlocked(force: boolean): Promise<RiskCheckResult> {
     try {
       const persisted = await this.options.store.get();
+      if (persisted) this.cachedState = persisted;
       if (persisted?.status === "tripped") {
         this.cachedState = persisted;
         await this.handleGlobalTrip(persisted);
@@ -316,6 +317,11 @@ export class GlobalRiskController {
       throw new Error("INVALID_AGENT_EQUITY");
     }
     if (portfolio.unsupportedAssets.length > 0) throw new Error("UNSUPPORTED_ASSET_IN_AGENT_WALLET");
+  }
+
+  private hasCompletePortfolio(walletKeys: string[]): boolean {
+    return this.portfolioCache.size === walletKeys.length &&
+      walletKeys.every((publicKey) => this.portfolioCache.has(publicKey));
   }
 
   private buildSnapshotInput(observedAt: string): GlobalRiskSnapshotInput {
