@@ -145,7 +145,7 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
     nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
   });
   await controller.observePortfolio(walletB, {
-    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
+    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
   });
 
   const risk = await controller.refresh();
@@ -208,6 +208,7 @@ test("aggregate open BUY commitment consumes the global risk budget", async () =
       openBuyCommitmentXlm: publicKey === walletA ? 14.95 : 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
+      lastModifiedTimeMs: Date.now() - 10_000,
     }),
   });
   const controller = new GlobalRiskController(options as ConstructorParameters<typeof GlobalRiskController>[0]);
