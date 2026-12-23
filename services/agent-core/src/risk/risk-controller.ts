@@ -337,9 +337,12 @@ export class GlobalRiskController {
 
     const affected = await this.collectTradesSinceCursor();
     if (affected.size > 0) {
-      const refreshed = await mapLimit([...affected], 10, async (publicKey) => {
+      const refreshed = await mapLimit([...affected.keys()], 10, async (publicKey) => {
         const portfolio = await this.options.inspectEquity(publicKey);
         this.validatePortfolio(portfolio);
+        if (portfolio.lastModifiedLedger < affected.get(publicKey)!) {
+          throw new Error("BOOTSTRAP_ACCOUNT_BEHIND_TRADE_FEED");
+        }
         const now = Date.now();
         return [publicKey, { ...portfolio, observedAtMs: now, lastUpdatedAtMs: now }] as const;
       });
@@ -417,8 +420,8 @@ export class GlobalRiskController {
     return body._embedded?.records?.[0]?.paging_token ?? "now";
   }
 
-  private async collectTradesSinceCursor(): Promise<Set<string>> {
-    const affected = new Set<string>();
+  private async collectTradesSinceCursor(): Promise<Map<string, number>> {
+    const affected = new Map<string, number>();
     const agents = new Set((await this.options.repository.list())
       .filter((agent) => agent.configured)
       .map((agent) => agent.publicKey));
@@ -427,8 +430,14 @@ export class GlobalRiskController {
       const records = await this.fetchTrades(cursor);
       if (records.length === 0) break;
       for (const trade of records) {
-        if (trade.base_account && agents.has(trade.base_account)) affected.add(trade.base_account);
-        if (trade.counter_account && agents.has(trade.counter_account)) affected.add(trade.counter_account);
+        const ledger = Number(trade.ledger);
+        if (!Number.isInteger(ledger) || ledger < 1) throw new Error("TRADE_FEED_LEDGER_MISSING");
+        if (trade.base_account && agents.has(trade.base_account)) {
+          affected.set(trade.base_account, Math.max(affected.get(trade.base_account) ?? 0, ledger));
+        }
+        if (trade.counter_account && agents.has(trade.counter_account)) {
+          affected.set(trade.counter_account, Math.max(affected.get(trade.counter_account) ?? 0, ledger));
+        }
       }
       cursor = records[records.length - 1]!.paging_token ?? cursor;
       this.tradeCursor = cursor;
