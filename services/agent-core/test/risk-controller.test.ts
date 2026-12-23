@@ -67,7 +67,6 @@ function controllerOptions(overrides: Partial<ConstructorParameters<typeof Globa
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
-      lastModifiedTimeMs: Date.now() - 10_000,
     }),
     signerForPublicKey: (publicKey: string) => keys.get(publicKey),
     cancelAllOffers: async () => ({ status: "submitted" as const, removed: 1 }),
@@ -255,7 +254,18 @@ test("zero-equity agents are stopped at baseline", async () => {
 
 test("global trade feed reconciles fills into cached wallet balances", async () => {
   let calls = 0;
-  const fetcher: typeof fetch = async () => {
+  const fetcher: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/ledgers")) {
+      return new Response(JSON.stringify({ _embedded: { records: [{
+        paging_token: "2",
+        sequence: 2,
+        closed_at: "2026-12-23T00:00:00Z",
+      }] } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
     calls += 1;
     const records = calls === 4 ? [{
       paging_token: "trade-cursor-1",
@@ -265,7 +275,7 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       base_amount: "10",
       counter_amount: "1",
       base_is_seller: true,
-      ledger_close_time: new Date().toISOString(),
+      ledger_close_time: "2026-12-23T00:00:00Z",
     }] : [];
     return new Response(JSON.stringify({ _embedded: { records } }), {
       status: 200,
