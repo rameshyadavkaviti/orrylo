@@ -434,6 +434,7 @@ export class GlobalRiskController {
       const records = await this.fetchTrades(cursor);
       if (records.length === 0) break;
       for (const trade of records) {
+        if (!trade.paging_token) throw new Error("TRADE_FEED_CURSOR_MISSING");
         const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
         if (!Number.isFinite(tradeTimeMs)) throw new Error("TRADE_FEED_TIME_MISSING");
         if (trade.base_account && agents.has(trade.base_account)) {
@@ -481,8 +482,8 @@ export class GlobalRiskController {
       const records = await this.fetchTrades(currentCursor);
       if (records.length === 0) return;
       for (const trade of records) {
-        this.applyTrade(trade, agents);
         if (!trade.paging_token) throw new Error("TRADE_FEED_CURSOR_MISSING");
+        this.applyTrade(trade, agents);
         this.tradeCursor = trade.paging_token;
       }
       currentCursor = this.tradeCursor ?? currentCursor;
