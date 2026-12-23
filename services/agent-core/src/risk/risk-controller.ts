@@ -148,7 +148,8 @@ export class GlobalRiskController {
       this.stateDirty = true;
       if (this.cachedState && this.lastMarkPriceXlm !== null &&
           this.hasCompletePortfolio(this.cachedState.walletPublicKeys)) {
-        const state = await this.persistCachedSnapshot(new Date().toISOString());
+        let state = await this.persistCachedSnapshot(new Date().toISOString());
+        state = await this.enforcePendingBudget(state);
         if (state.status === "tripped") await this.handleGlobalTrip(state);
         else await this.handleAgentTrips(state);
       }
@@ -206,6 +207,20 @@ export class GlobalRiskController {
         throw error;
       }
     });
+  }
+
+  private async enforcePendingBudget(state: GlobalRiskState): Promise<GlobalRiskState> {
+    const pending = [...this.pendingBuyByWallet.values()].reduce((sum, value) => sum + value, 0);
+    if (state.status !== "tripped" &&
+        state.riskUtilizationXlm + pending >= GLOBAL_MAX_LOSS_XLM - 1e-7) {
+      const tripped = await this.options.store.trip("GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED");
+      if (tripped) {
+        this.cachedState = tripped;
+        await this.handleGlobalTrip(tripped);
+        return tripped;
+      }
+    }
+    return state;
   }
 
   private releasePendingBuy(publicKey: string): void {
@@ -282,7 +297,8 @@ export class GlobalRiskController {
         this.lastTradePollAt = Date.now();
       }
       if (this.stateDirty || needsMarket || !this.cachedState) {
-        const state = await this.persistCachedSnapshot(new Date().toISOString());
+        let state = await this.persistCachedSnapshot(new Date().toISOString());
+        state = await this.enforcePendingBudget(state);
         if (state.status === "tripped") await this.handleGlobalTrip(state);
         else await this.handleAgentTrips(state);
       } else if (persisted) {
