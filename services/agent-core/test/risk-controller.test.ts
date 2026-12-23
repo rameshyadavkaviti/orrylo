@@ -11,8 +11,10 @@ import {
   type GlobalRiskSnapshotInput,
 } from "../src/risk/risk-store.js";
 
-const walletA = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
-const walletB = "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+const keyA = Keypair.random();
+const keyB = Keypair.random();
+const walletA = keyA.publicKey();
+const walletB = keyB.publicKey();
 
 function input(a: number, b: number, observedAt = new Date().toISOString()): GlobalRiskSnapshotInput {
   return {
@@ -54,7 +56,7 @@ function emptyTradeFetcher(): typeof fetch {
 }
 
 function controllerOptions(overrides: Partial<ConstructorParameters<typeof GlobalRiskController>[0]> = {}) {
-  const keys = new Map([[walletA, Keypair.random()], [walletB, Keypair.random()]]);
+  const keys = new Map([[walletA, keyA], [walletB, keyB]]);
   return {
     repository: repository(),
     store: new InMemoryGlobalRiskStore(),
