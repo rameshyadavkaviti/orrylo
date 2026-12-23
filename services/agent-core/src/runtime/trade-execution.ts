@@ -330,6 +330,7 @@ export class StellarTradeExecutor {
       withReadTimeout(server.offers().forAccount(publicKey).limit(200).call(), "RISK_OFFERS_TIMEOUT", this.options.requestTimeoutMs),
     ]);
     const native = account.balances.find((balance) => balance.asset_type === "native");
+    if (!native) throw new Error("NATIVE_BALANCE_MISSING");
     const trustline = account.balances.find((balance) =>
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
     const unsupportedAssets = account.balances
@@ -375,7 +376,10 @@ export class StellarTradeExecutor {
         return { status: "blocked", removed: 0, reason: "FEE_RESERVE" };
       }
       const native = account.balances.find((balance) => balance.asset_type === "native");
-      const reserve = 0.5 * (2 + number(account.subentry_count));
+      if (!native) return { status: "blocked", removed: 0, reason: "NATIVE_BALANCE_MISSING" };
+      const reserveAccount = account as typeof account & { num_sponsoring?: number; num_sponsored?: number };
+      const reserve = 0.5 * Math.max(2, 2 + number(account.subentry_count)
+        + number(reserveAccount.num_sponsoring) - number(reserveAccount.num_sponsored));
       const requiredFeeXlm = feeStroops * offers.length / 10_000_000;
       if (number(native?.balance) - reserve < requiredFeeXlm) {
         return { status: "blocked", removed: 0, reason: "FEE_RESERVE" };
