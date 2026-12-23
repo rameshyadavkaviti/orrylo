@@ -126,7 +126,6 @@ export async function startRuntime(options: {
           openBuyCommitmentXlm: portfolio.openBuyCommitmentXlm ?? 0,
           unsupportedAssets: portfolio.unsupportedAssets ?? [],
           lastModifiedLedger: portfolio.lastModifiedLedger ?? 0,
-          lastModifiedTimeMs: portfolio.lastModifiedTimeMs ?? 0,
         } : undefined)
       : Promise.resolve(),
 
