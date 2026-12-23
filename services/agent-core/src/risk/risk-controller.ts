@@ -446,8 +446,9 @@ export class GlobalRiskController {
     const counterAmount = Number(trade.counter_amount);
     if (!baseAccount || !counterAccount || !Number.isFinite(baseAmount) ||
         !Number.isFinite(counterAmount) || baseAmount <= 0 || counterAmount <= 0) return;
+    if (typeof trade.base_is_seller !== "boolean") throw new Error("TRADE_FEED_DIRECTION_MISSING");
 
-    const baseIsSeller = trade.base_is_seller === true;
+    const baseIsSeller = trade.base_is_seller;
     const baseSide = baseIsSeller
       ? { ryloDelta: -baseAmount, xlmDelta: counterAmount }
       : { ryloDelta: baseAmount, xlmDelta: -counterAmount };
