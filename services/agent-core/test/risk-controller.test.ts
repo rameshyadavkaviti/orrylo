@@ -67,6 +67,7 @@ function controllerOptions(overrides: Partial<ConstructorParameters<typeof Globa
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
+      lastModifiedTimeMs: Date.now() - 10_000,
     }),
     signerForPublicKey: (publicKey: string) => keys.get(publicKey),
     cancelAllOffers: async () => ({ status: "submitted" as const, removed: 1 }),
@@ -131,6 +132,7 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
+      lastModifiedTimeMs: Date.now() - 10_000,
     }),
     cancelAllOffers: async (publicKey: string) => {
       cancelled.push(publicKey);
@@ -140,7 +142,7 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
 
   assert.equal((await controller.refresh()).allowed, true);
   await controller.observePortfolio(walletA, {
-    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
+    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
   });
   await controller.observePortfolio(walletB, {
     nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
@@ -248,7 +250,7 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       base_amount: "10",
       counter_amount: "1",
       base_is_seller: true,
-      ledger: 2,
+      ledger_close_time: new Date().toISOString(),
     }] : [];
     return new Response(JSON.stringify({ _embedded: { records } }), {
       status: 200,
