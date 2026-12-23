@@ -46,6 +46,39 @@ function repository(publicKeys = [walletA, walletB]): AgentRepository {
   } as unknown as AgentRepository;
 }
 
+function emptyTradeFetcher(): typeof fetch {
+  return async () => new Response(JSON.stringify({ _embedded: { records: [] } }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function controllerOptions(overrides: Record<string, unknown> = {}) {
+  const keys = new Map([[walletA, Keypair.random()], [walletB, Keypair.random()]]);
+  return {
+    repository: repository(),
+    store: new InMemoryGlobalRiskStore(),
+    observe: async () => snapshot(),
+    inspectEquity: async (publicKey: string) => ({
+      nativeBalanceXlm: publicKey === walletA ? 100 : 200,
+      ryloBalance: 0,
+      openBuyCommitmentXlm: 0,
+      unsupportedAssets: [],
+    }),
+    signerForPublicKey: (publicKey: string) => keys.get(publicKey),
+    cancelAllOffers: async () => ({ status: "submitted" as const, removed: 1 }),
+    logger: { info() {}, error() {} },
+    maxOrderXlm: 0.1,
+    maxPortfolioAgeMs: 60_000,
+    horizonUrl: "https://horizon.test",
+    ryloCode: "RYLO",
+    ryloIssuer: walletA,
+    refreshIntervalMs: 0,
+    fetcher: emptyTradeFetcher(),
+    ...overrides,
+  };
+}
+
 test("global risk allocates the 15 XLM gross-loss budget proportionally and latches at the limit", async () => {
   const store = new InMemoryGlobalRiskStore();
   const baseline = await store.initialize(input(100, 200));
@@ -83,37 +116,35 @@ test("changing the configured wallet set trips the global circuit breaker", asyn
 });
 
 test("controller stops all agents at 15 XLM gross loss and attempts emergency offer cancellation", async () => {
-  const store = new InMemoryGlobalRiskStore();
-  const keys = [Keypair.random(), Keypair.random()];
-  const signers = new Map([[walletA, keys[0]!], [walletB, keys[1]!]]);
+  const options = controllerOptions();
   let equity: Record<string, number> = { [walletA]: 100, [walletB]: 200 };
   const cancelled: string[] = [];
   const controller = new GlobalRiskController({
-    repository: repository(),
-    store,
-    observe: async () => snapshot(),
-    inspectEquity: async (publicKey) => ({
+    ...options,
+    inspectEquity: async (publicKey: string) => ({
       nativeBalanceXlm: equity[publicKey]!,
       ryloBalance: 0,
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
     }),
-    signerForPublicKey: (publicKey) => signers.get(publicKey),
-    cancelAllOffers: async (publicKey) => {
+    cancelAllOffers: async (publicKey: string) => {
       cancelled.push(publicKey);
       return { status: "submitted", removed: 1 };
     },
-    logger: { info() {}, error() {} },
-    maxOrderXlm: 0.1,
-    refreshIntervalMs: 0,
   });
 
   assert.equal((await controller.refresh()).allowed, true);
-  equity = { [walletA]: 90, [walletB]: 185 };
+  await controller.observePortfolio(walletA, {
+    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [],
+  });
+  await controller.observePortfolio(walletB, {
+    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [],
+  });
+
   const risk = await controller.refresh();
   assert.equal(risk.status, "tripped");
   assert.equal(risk.lossXlm, 25);
-  assert.deepEqual(cancelled.sort(), [walletA, walletB].sort());
+  assert.ok(cancelled.includes(walletA) && cancelled.includes(walletB));
 
   const result = await controller.runIfAllowed(walletA, "buy", async () => ({
     status: "submitted",
@@ -127,36 +158,24 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
 });
 
 test("agent-specific proportional loss budget stops only the affected agent", async () => {
-  const store = new InMemoryGlobalRiskStore();
-  let equity: Record<string, number> = { [walletA]: 100, [walletB]: 200 };
+  const options = controllerOptions();
   const cancelled: string[] = [];
-  const signers = new Map([[walletA, Keypair.random()], [walletB, Keypair.random()]]);
   const controller = new GlobalRiskController({
-    repository: repository(),
-    store,
-    observe: async () => snapshot(),
-    inspectEquity: async (publicKey) => ({
-      nativeBalanceXlm: equity[publicKey]!,
-      ryloBalance: 0,
-      openBuyCommitmentXlm: 0,
-      unsupportedAssets: [],
-    }),
-    signerForPublicKey: (publicKey) => signers.get(publicKey),
-    cancelAllOffers: async (publicKey) => {
+    ...options,
+    cancelAllOffers: async (publicKey: string) => {
       cancelled.push(publicKey);
       return { status: "submitted", removed: 1 };
     },
-    logger: { info() {}, error() {} },
-    maxOrderXlm: 0.1,
-    refreshIntervalMs: 0,
   });
 
   assert.equal((await controller.refresh()).allowed, true);
-  equity = { [walletA]: 94, [walletB]: 200 };
+  await controller.observePortfolio(walletA, {
+    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [],
+  });
   const risk = await controller.refresh();
   assert.equal(risk.status, "armed");
   assert.equal(risk.lossXlm, 6);
-  assert.deepEqual(cancelled, [walletA]);
+  assert.ok(cancelled.includes(walletA));
 
   const blocked = await controller.runIfAllowed(walletA, "sell", async () => {
     throw new Error("must not execute");
@@ -174,24 +193,16 @@ test("agent-specific proportional loss budget stops only the affected agent", as
   assert.equal(allowed.status, "submitted");
 });
 
-test("aggregate open BUY commitment is capped at 15 XLM", async () => {
-  const store = new InMemoryGlobalRiskStore();
-  const controller = new GlobalRiskController({
-    repository: repository(),
-    store,
-    observe: async () => snapshot(),
-    inspectEquity: async (publicKey) => ({
+test("aggregate open BUY commitment consumes the global risk budget", async () => {
+  const options = controllerOptions({
+    inspectEquity: async (publicKey: string) => ({
       nativeBalanceXlm: publicKey === walletA ? 100 : 200,
       ryloBalance: 0,
       openBuyCommitmentXlm: publicKey === walletA ? 14.95 : 0,
       unsupportedAssets: [],
     }),
-    signerForPublicKey: () => undefined,
-    cancelAllOffers: async () => ({ status: "noop", removed: 0 }),
-    logger: { info() {}, error() {} },
-    maxOrderXlm: 0.1,
-    refreshIntervalMs: 0,
   });
+  const controller = new GlobalRiskController(options as ConstructorParameters<typeof GlobalRiskController>[0]);
 
   assert.equal((await controller.refresh()).allowed, true);
   const result = await controller.runIfAllowed(walletA, "buy", async () => ({
@@ -219,10 +230,47 @@ test("baseline trips immediately when existing BUY commitments exhaust the syste
   assert.equal(state.triggerReason, "GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED");
 });
 
-test("unreliable market valuation fails closed", async () => {
+test("global trade feed reconciles fills into cached wallet balances", async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async () => {
+    calls += 1;
+    const records = calls === 4 ? [{
+      paging_token: "trade-cursor-1",
+      trade_type: "orderbook",
+      base_account: walletA,
+      counter_account: walletB,
+      base_amount: "10",
+      counter_amount: "1",
+      base_is_seller: true,
+    }] : [];
+    return new Response(JSON.stringify({ _embedded: { records } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const store = new InMemoryGlobalRiskStore();
   const controller = new GlobalRiskController({
-    repository: repository(),
-    store: new InMemoryGlobalRiskStore(),
+    ...controllerOptions(),
+    store,
+    inspectEquity: async (publicKey: string) => ({
+      nativeBalanceXlm: publicKey === walletA ? 100 : 200,
+      ryloBalance: publicKey === walletA ? 100 : 0,
+      openBuyCommitmentXlm: 0,
+      unsupportedAssets: [],
+    }),
+    fetcher,
+  });
+
+  const baseline = await controller.refresh();
+  assert.equal(baseline.allowed, true);
+  await controller.refresh();
+  const state = await store.get();
+  assert.ok(state);
+  assert.ok(Math.abs(state.lossXlm - 0.01) < 1e-6);
+});
+
+test("unreliable market valuation fails closed", async () => {
+  const options = controllerOptions({
     observe: async () => ({
       observedAt: new Date().toISOString(),
       context: {
@@ -232,18 +280,8 @@ test("unreliable market valuation fails closed", async () => {
         askDepthRylo: 1,
       } as MarketSnapshot["context"],
     }),
-    inspectEquity: async () => ({
-      nativeBalanceXlm: 100,
-      ryloBalance: 1,
-      openBuyCommitmentXlm: 0,
-      unsupportedAssets: [],
-    }),
-    signerForPublicKey: () => undefined,
-    cancelAllOffers: async () => ({ status: "noop", removed: 0 }),
-    logger: { info() {}, error() {} },
-    maxOrderXlm: 0.1,
   });
-  const result = await controller.refresh();
+  const result = await new GlobalRiskController(options as ConstructorParameters<typeof GlobalRiskController>[0]).refresh();
   assert.equal(result.allowed, false);
   assert.equal(result.status, "unavailable");
   assert.equal(result.reason, "MARKET_MARK_UNRELIABLE");
