@@ -205,7 +205,7 @@ test("aggregate open BUY commitment consumes the global risk budget", async () =
     inspectEquity: async (publicKey: string) => ({
       nativeBalanceXlm: publicKey === walletA ? 100 : 200,
       ryloBalance: 0,
-      openBuyCommitmentXlm: publicKey === walletA ? 14.95 : 0,
+      openBuyCommitmentXlm: publicKey === walletA ? 4.99 : 9.96,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
       lastModifiedTimeMs: Date.now() - 10_000,
