@@ -46,6 +46,7 @@ export interface AgentPortfolioSnapshot {
   openBuyCommitmentXlm?: number;
   unsupportedAssets?: string[];
   lastModifiedLedger?: number;
+  lastModifiedTimeMs?: number;
 }
 
 interface LoggerLike {
