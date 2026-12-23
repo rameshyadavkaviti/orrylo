@@ -325,6 +325,7 @@ export class StellarTradeExecutor {
     openOffers: number;
     openBuyCommitmentXlm: number;
     unsupportedAssets: string[];
+    lastModifiedLedger: number;
   }> {
     const server = this.server();
     const [account, offerPage] = await Promise.all([
@@ -333,6 +334,8 @@ export class StellarTradeExecutor {
     ]);
     const native = account.balances.find((balance) => balance.asset_type === "native");
     if (!native) throw new Error("NATIVE_BALANCE_MISSING");
+    const lastModifiedLedger = Number((account as typeof account & { last_modified_ledger?: number }).last_modified_ledger);
+    if (!Number.isInteger(lastModifiedLedger) || lastModifiedLedger < 1) throw new Error("ACCOUNT_LEDGER_VERSION_MISSING");
     const trustline = account.balances.find((balance) =>
       balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
     const unsupportedAssets = account.balances
@@ -350,6 +353,7 @@ export class StellarTradeExecutor {
       openOffers: this.relevantOffers(offerPage.records).length,
       openBuyCommitmentXlm,
       unsupportedAssets,
+      lastModifiedLedger,
     };
   }
 
