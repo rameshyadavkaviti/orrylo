@@ -243,6 +243,7 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       base_amount: "10",
       counter_amount: "1",
       base_is_seller: true,
+      ledger_close_time: new Date().toISOString(),
     }] : [];
     return new Response(JSON.stringify({ _embedded: { records } }), {
       status: 200,
