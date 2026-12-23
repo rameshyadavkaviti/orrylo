@@ -112,7 +112,7 @@ export interface TradeExecutionIntent {
 
 export type TradeExecutionResult =
   | { status: "submitted"; hash: string; action: "buy" | "sell"; priceXlm: number; amountRylo: number; maxXlm: number }
-  | { status: "blocked"; reason: "FREE_RESERVE" | "NO_RYLO" | "INVALID_PRICE" | "SIGNER_MISMATCH" | "OPEN_OFFER_CAP" | "MIN_ORDER_NOTIONAL" | "DUST_ORDER" | "FEE_RESERVE" };
+  | { status: "blocked"; reason: "FREE_RESERVE" | "NO_RYLO" | "INVALID_PRICE" | "SIGNER_MISMATCH" | "OPEN_OFFER_CAP" | "MIN_ORDER_NOTIONAL" | "DUST_ORDER" | "FEE_RESERVE" | "GLOBAL_RISK_STOP" | "GLOBAL_RISK_UNAVAILABLE" | "AGENT_RISK_STOP" | "GLOBAL_BUY_EXPOSURE_LIMIT" };
 
 const fixed7 = (value: number): string => value.toFixed(7);
 
@@ -316,6 +316,91 @@ export class StellarTradeExecutor {
       hasRyloTrustline: Boolean(trustline),
       openOffers: this.relevantOffers(offers.records).length,
     };
+  }
+
+  async inspectEquity(publicKey: string): Promise<{
+    nativeBalanceXlm: number;
+    ryloBalance: number;
+    openBuyCommitmentXlm: number;
+    unsupportedAssets: string[];
+  }> {
+    const server = this.server();
+    const [account, offerPage] = await Promise.all([
+      withReadTimeout(server.loadAccount(publicKey), "RISK_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
+      withReadTimeout(server.offers().forAccount(publicKey).limit(200).call(), "RISK_OFFERS_TIMEOUT", this.options.requestTimeoutMs),
+    ]);
+    const native = account.balances.find((balance) => balance.asset_type === "native");
+    const trustline = account.balances.find((balance) =>
+      balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer);
+    const unsupportedAssets = account.balances
+      .filter((balance) => balance.asset_type !== "native" &&
+        !(balance.asset_code === this.options.ryloCode && balance.asset_issuer === this.options.ryloIssuer) &&
+        (number(balance.balance) > 0 || number(balance.selling_liabilities) > 0))
+      .map((balance) => String(balance.asset_code ?? balance.asset_type ?? "unknown"));
+    const openBuyCommitmentXlm = this.relevantOffers(offerPage.records)
+      .filter((offer) => offer.selling.asset_type === "native")
+      .reduce((sum, offer) => sum + number(offer.amount), 0);
+    return {
+      nativeBalanceXlm: number(native?.balance),
+      ryloBalance: number(trustline?.balance),
+      openBuyCommitmentXlm,
+      unsupportedAssets,
+    };
+  }
+
+  async cancelAllOffers(publicKey: string, signer: Keypair): Promise<{
+    status: "noop" | "submitted" | "blocked";
+    removed: number;
+    hash?: string;
+    reason?: string;
+  }> {
+    return this.exclusive(publicKey, async () => {
+      if (signer.publicKey() !== publicKey) {
+        return { status: "blocked", removed: 0, reason: "SIGNER_MISMATCH" };
+      }
+      const server = this.server();
+      const offerPage = await withReadTimeout(
+        server.offers().forAccount(publicKey).limit(200).call(),
+        "RISK_OFFERS_TIMEOUT",
+        this.options.requestTimeoutMs,
+      );
+      const offers = this.relevantOffers(offerPage.records);
+      if (offers.length === 0) return { status: "noop", removed: 0 };
+
+      const [account, feeStroops] = await Promise.all([
+        withReadTimeout(server.loadAccount(publicKey), "RISK_ACCOUNT_TIMEOUT", this.options.requestTimeoutMs),
+        recommendedClassicFee(server, this.options.requestTimeoutMs),
+      ]);
+      if (feeStroops > MAX_CLASSIC_FEE_STROOPS) {
+        return { status: "blocked", removed: 0, reason: "FEE_RESERVE" };
+      }
+      const native = account.balances.find((balance) => balance.asset_type === "native");
+      const reserve = 0.5 * (2 + number(account.subentry_count));
+      const requiredFeeXlm = feeStroops * offers.length / 10_000_000;
+      if (number(native?.balance) - reserve < requiredFeeXlm) {
+        return { status: "blocked", removed: 0, reason: "FEE_RESERVE" };
+      }
+
+      let builder = new TransactionBuilder(account, {
+        fee: String(feeStroops),
+        networkPassphrase: Networks.PUBLIC,
+      });
+      for (const offer of offers) {
+        const selling = offer.selling.asset_type === "native" ? Asset.native() : this.rylo;
+        const buying = offer.buying.asset_type === "native" ? Asset.native() : this.rylo;
+        builder = builder.addOperation(Operation.manageSellOffer({
+          selling,
+          buying,
+          amount: "0",
+          price: offer.price && Number(offer.price) > 0 ? offer.price : "1",
+          offerId: offer.id,
+        }));
+      }
+      const transaction = builder.setTimeout(60).build();
+      transaction.sign(signer);
+      const submitted = await server.submitTransaction(transaction);
+      return { status: "submitted", removed: offers.length, hash: submitted.hash };
+    });
   }
 
   async execute(intent: TradeExecutionIntent, signer: Keypair): Promise<TradeExecutionResult> {
