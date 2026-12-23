@@ -35,7 +35,7 @@ Agent-generated market activity is an explicit, publicly disclosed feature of OR
 
 ## Global risk controller — accepted 15 XLM policy
 
-Every live RYLO/XLM offer must pass through the Agent Core global risk controller. Before the first trade, the controller persists a baseline for the exact configured wallet set. It marks each wallet in XLM using native balance plus RYLO at a reliable two-sided order-book midpoint, sums positive per-wallet drawdowns without netting one agent's gains against another's losses, and allocates the 15 XLM gross-loss budget proportionally to baseline wallet equity. An agent reaching its allocated share is stopped individually; a gross system loss of 15 XLM latches the global kill switch.
+Every live RYLO/XLM offer must pass through the Agent Core global risk controller. Before the first trade, the controller persists a baseline for the exact configured wallet set. It marks each wallet in XLM using native balance plus RYLO at a reliable two-sided executable best bid, sums positive per-wallet drawdowns without netting one agent's gains against another's losses, and allocates the 15 XLM gross-loss budget proportionally to baseline wallet equity. An agent reaching its allocated share is stopped individually; a gross system loss of 15 XLM latches the global kill switch.
 
 The controller also limits aggregate outstanding BUY-offer commitment to 15 XLM, attempts to cancel all RYLO/XLM offers on a trip, blocks trading when market/account/database inputs are unreliable, and requires the configured wallet set to remain unchanged. Baseline and stop state persist in PostgreSQL across restarts. Authenticated operational visibility is available at Agent Core `GET /v1/risk`; readiness requires a fresh armed risk snapshot.
 
