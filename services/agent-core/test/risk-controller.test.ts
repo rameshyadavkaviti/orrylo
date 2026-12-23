@@ -74,6 +74,7 @@ function controllerOptions(overrides: Record<string, unknown> = {}) {
     ryloCode: "RYLO",
     ryloIssuer: walletA,
     refreshIntervalMs: 0,
+    tradePollIntervalMs: 0,
     fetcher: emptyTradeFetcher(),
     ...overrides,
   };
