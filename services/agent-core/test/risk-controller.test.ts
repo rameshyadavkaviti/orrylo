@@ -239,6 +239,20 @@ test("baseline trips immediately when existing BUY commitments exhaust the syste
   assert.equal(state.triggerReason, "GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED");
 });
 
+test("zero-equity agents are stopped at baseline", async () => {
+  const store = new InMemoryGlobalRiskStore();
+  const state = await store.initialize({
+    observedAt: new Date().toISOString(),
+    equityByPublicKey: {
+      [walletA]: { equityXlm: 0, openBuyCommitmentXlm: 0 },
+      [walletB]: { equityXlm: 200, openBuyCommitmentXlm: 0 },
+    },
+  });
+  assert.equal(state.agentLossLimitsXlm[walletA], 0);
+  assert.deepEqual(state.agentTrippedPublicKeys, [walletA]);
+  assert.equal(state.status, "armed");
+});
+
 test("global trade feed reconciles fills into cached wallet balances", async () => {
   let calls = 0;
   const fetcher: typeof fetch = async () => {
