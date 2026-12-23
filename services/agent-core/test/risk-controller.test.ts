@@ -131,7 +131,6 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
-      lastModifiedTimeMs: Date.now() - 10_000,
     }),
     cancelAllOffers: async (publicKey: string) => {
       cancelled.push(publicKey);
