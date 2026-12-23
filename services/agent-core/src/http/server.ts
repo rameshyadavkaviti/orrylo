@@ -5,7 +5,7 @@ import { RepositoryConflict, type AgentRepository } from "../db/repository.js";
 import type { AgentEvent, EventType } from "../evolution/types.js";
 import { availableActions } from "../identity/types.js";
 import { isAuthorized } from "./auth.js";
-import type { GlobalRiskStore } from "../risk/risk-store.js";
+import type { GlobalRiskState, GlobalRiskStore } from "../risk/risk-store.js";
 import { GLOBAL_MAX_LOSS_XLM } from "../risk/risk-store.js";
 
 interface ServerOptions {
@@ -91,7 +91,7 @@ export function buildServer({ config, repository, riskStore, logger = true }: Se
   server.get("/healthz", async () => ({ ok: true, service: "orrylo-agent-core" }));
   server.get("/readyz", async (_request, reply) => {
     const readiness = await repository.readiness();
-    let riskState = null;
+    let riskState: GlobalRiskState | null = null;
     let riskStoreHealthy = !config.executionEnabled || config.paused;
     if (config.executionEnabled && !config.paused && riskStore) {
       try {
