@@ -21,6 +21,7 @@ export interface RiskPortfolioSnapshot {
   openBuyCommitmentXlm: number;
   unsupportedAssets: string[];
   lastModifiedLedger: number;
+  lastModifiedTimeMs: number;
 }
 
 interface CachedPortfolio extends RiskPortfolioSnapshot {
@@ -36,7 +37,7 @@ interface HorizonTrade {
   counter_amount?: string;
   base_is_seller?: boolean;
   trade_type?: string;
-  ledger?: number;
+  ledger_close_time?: string;
 }
 
 interface RiskLogger {
@@ -340,7 +341,7 @@ export class GlobalRiskController {
       const refreshed = await mapLimit([...affected.keys()], 10, async (publicKey) => {
         const portfolio = await this.options.inspectEquity(publicKey);
         this.validatePortfolio(portfolio);
-        if (portfolio.lastModifiedLedger < affected.get(publicKey)!) {
+        if (portfolio.lastModifiedTimeMs < affected.get(publicKey)! - 1_000) {
           throw new Error("BOOTSTRAP_ACCOUNT_BEHIND_TRADE_FEED");
         }
         const now = Date.now();
@@ -357,7 +358,8 @@ export class GlobalRiskController {
     if (!Number.isFinite(portfolio.nativeBalanceXlm) || portfolio.nativeBalanceXlm < 0 ||
         !Number.isFinite(portfolio.ryloBalance) || portfolio.ryloBalance < 0 ||
         !Number.isFinite(portfolio.openBuyCommitmentXlm) || portfolio.openBuyCommitmentXlm < 0 ||
-        !Number.isInteger(portfolio.lastModifiedLedger) || portfolio.lastModifiedLedger < 1) {
+        !Number.isInteger(portfolio.lastModifiedLedger) || portfolio.lastModifiedLedger < 1 ||
+        !Number.isFinite(portfolio.lastModifiedTimeMs) || portfolio.lastModifiedTimeMs <= 0) {
       throw new Error("INVALID_AGENT_EQUITY");
     }
     if (portfolio.unsupportedAssets.length > 0) throw new Error("UNSUPPORTED_ASSET_IN_AGENT_WALLET");
@@ -406,8 +408,10 @@ export class GlobalRiskController {
 
   private async readLatestTradeCursor(): Promise<string> {
     const url = new URL(this.options.horizonUrl.replace(/\/$/, "") + "/trades");
-    url.searchParams.set("base_asset", this.options.ryloCode + ":" + this.options.ryloIssuer);
-    url.searchParams.set("counter_asset", "XLM");
+    url.searchParams.set("base_asset_type", "credit_alphanum4");
+    url.searchParams.set("base_asset_code", this.options.ryloCode);
+    url.searchParams.set("base_asset_issuer", this.options.ryloIssuer);
+    url.searchParams.set("counter_asset_type", "native");
     url.searchParams.set("trade_type", "orderbook");
     url.searchParams.set("order", "desc");
     url.searchParams.set("limit", "1");
@@ -430,13 +434,13 @@ export class GlobalRiskController {
       const records = await this.fetchTrades(cursor);
       if (records.length === 0) break;
       for (const trade of records) {
-        const ledger = Number(trade.ledger);
-        if (!Number.isInteger(ledger) || ledger < 1) throw new Error("TRADE_FEED_LEDGER_MISSING");
+        const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
+        if (!Number.isFinite(tradeTimeMs)) throw new Error("TRADE_FEED_TIME_MISSING");
         if (trade.base_account && agents.has(trade.base_account)) {
-          affected.set(trade.base_account, Math.max(affected.get(trade.base_account) ?? 0, ledger));
+          affected.set(trade.base_account, Math.max(affected.get(trade.base_account) ?? 0, tradeTimeMs));
         }
         if (trade.counter_account && agents.has(trade.counter_account)) {
-          affected.set(trade.counter_account, Math.max(affected.get(trade.counter_account) ?? 0, ledger));
+          affected.set(trade.counter_account, Math.max(affected.get(trade.counter_account) ?? 0, tradeTimeMs));
         }
       }
       cursor = records[records.length - 1]!.paging_token ?? cursor;
@@ -449,8 +453,10 @@ export class GlobalRiskController {
 
   private async fetchTrades(cursor: string): Promise<HorizonTrade[]> {
     const url = new URL(this.options.horizonUrl.replace(/\/$/, "") + "/trades");
-    url.searchParams.set("base_asset", this.options.ryloCode + ":" + this.options.ryloIssuer);
-    url.searchParams.set("counter_asset", "XLM");
+    url.searchParams.set("base_asset_type", "credit_alphanum4");
+    url.searchParams.set("base_asset_code", this.options.ryloCode);
+    url.searchParams.set("base_asset_issuer", this.options.ryloIssuer);
+    url.searchParams.set("counter_asset_type", "native");
     url.searchParams.set("trade_type", "orderbook");
     url.searchParams.set("order", "asc");
     url.searchParams.set("limit", "200");
@@ -493,8 +499,8 @@ export class GlobalRiskController {
         !Number.isFinite(counterAmount) || baseAmount <= 0 || counterAmount <= 0) return;
     if (typeof trade.base_is_seller !== "boolean") throw new Error("TRADE_FEED_DIRECTION_MISSING");
 
-    const tradeLedger = Number(trade.ledger);
-    if (!Number.isInteger(tradeLedger) || tradeLedger < 1) throw new Error("TRADE_FEED_LEDGER_MISSING");
+    const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
+    if (!Number.isFinite(tradeTimeMs)) throw new Error("TRADE_FEED_TIME_MISSING");
     const baseIsSeller = trade.base_is_seller;
     const baseSide = baseIsSeller
       ? { ryloDelta: -baseAmount, xlmDelta: counterAmount }
@@ -503,8 +509,8 @@ export class GlobalRiskController {
       ? { ryloDelta: baseAmount, xlmDelta: -counterAmount }
       : { ryloDelta: -baseAmount, xlmDelta: counterAmount };
     if (baseAccount === counterAccount) return;
-    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0, tradeLedger);
-    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0, tradeLedger);
+    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0, tradeTimeMs);
+    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0, tradeTimeMs);
   }
 
   private applyWalletTrade(
@@ -512,13 +518,14 @@ export class GlobalRiskController {
     delta: { ryloDelta: number; xlmDelta: number },
     agents: Set<string>,
     xlmBuyAmount: number,
-    tradeLedger: number,
+    tradeTimeMs: number,
   ): void {
     if (!agents.has(publicKey)) return;
     const cached = this.portfolioCache.get(publicKey);
     if (!cached) throw new Error("TRADE_FEED_WALLET_SNAPSHOT_MISSING");
-    // Account snapshots already include all fills at or before their last-modified ledger.
-    if (tradeLedger <= cached.lastModifiedLedger) return;
+    // Account snapshots already include fills from clearly earlier ledger-close times.
+    // The 1s tolerance deliberately favors a conservative double-count over a missed loss.
+    if (tradeTimeMs < cached.lastModifiedTimeMs - 1_000) return;
     const nextRylo = cached.ryloBalance + delta.ryloDelta;
     const nextXlm = cached.nativeBalanceXlm + delta.xlmDelta;
     if (nextRylo < -1e-7 || nextXlm < -1e-7) throw new Error("TRADE_FEED_BALANCE_UNDERFLOW");
