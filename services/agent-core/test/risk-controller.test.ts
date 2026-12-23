@@ -140,10 +140,10 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
 
   assert.equal((await controller.refresh()).allowed, true);
   await controller.observePortfolio(walletA, {
-    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
+    nativeBalanceXlm: 90, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2
   });
   await controller.observePortfolio(walletB, {
-    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
+    nativeBalanceXlm: 185, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2
   });
 
   const risk = await controller.refresh();
@@ -175,7 +175,7 @@ test("agent-specific proportional loss budget stops only the affected agent", as
 
   assert.equal((await controller.refresh()).allowed, true);
   await controller.observePortfolio(walletA, {
-    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
+    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2
   });
   const risk = await controller.refresh();
   assert.equal(risk.status, "armed");
@@ -206,7 +206,6 @@ test("aggregate open BUY commitment consumes the global risk budget", async () =
       openBuyCommitmentXlm: publicKey === walletA ? 4.99 : 9.96,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
-      lastModifiedTimeMs: Date.now() - 10_000,
     }),
   });
   const controller = new GlobalRiskController(options as ConstructorParameters<typeof GlobalRiskController>[0]);
@@ -291,7 +290,6 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
-      lastModifiedTimeMs: Date.now() - 10_000,
     }),
     fetcher,
   });
