@@ -128,6 +128,7 @@ test("controller stops all agents at 15 XLM gross loss and attempts emergency of
       ryloBalance: 0,
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
+      lastModifiedLedger: 1,
     }),
     cancelAllOffers: async (publicKey: string) => {
       cancelled.push(publicKey);
@@ -202,6 +203,7 @@ test("aggregate open BUY commitment consumes the global risk budget", async () =
       ryloBalance: 0,
       openBuyCommitmentXlm: publicKey === walletA ? 14.95 : 0,
       unsupportedAssets: [],
+      lastModifiedLedger: 1,
     }),
   });
   const controller = new GlobalRiskController(options as ConstructorParameters<typeof GlobalRiskController>[0]);
@@ -260,6 +262,7 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       ryloBalance: publicKey === walletA ? 100 : 0,
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
+      lastModifiedLedger: 1,
     }),
     fetcher,
   });
