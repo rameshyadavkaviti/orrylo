@@ -84,7 +84,8 @@ function createBaseline(input: GlobalRiskSnapshotInput): GlobalRiskState {
   for (const publicKey of walletPublicKeys) {
     agentLossLimitsXlm[publicKey] = GLOBAL_MAX_LOSS_XLM *
       (agentBaselines[publicKey]! / baselineEquityXlm);
-    if (agentRiskUtilizationXlm[publicKey]! >= agentLossLimitsXlm[publicKey]! - 1e-7) {
+    if (agentLossLimitsXlm[publicKey]! <= 0 ||
+        agentRiskUtilizationXlm[publicKey]! >= agentLossLimitsXlm[publicKey]! - 1e-7) {
       agentTrippedPublicKeys.push(publicKey);
     }
   }
@@ -146,7 +147,7 @@ function applySnapshot(state: GlobalRiskState, input: GlobalRiskSnapshotInput): 
     currentEquityXlm += row.equityXlm;
     grossLossXlm += loss;
     openBuyCommitmentXlm += row.openBuyCommitmentXlm;
-    if (lossLimit > 0 && agentRiskUtilization >= lossLimit - 1e-7) agentTripped.add(publicKey);
+    if (lossLimit <= 0 || agentRiskUtilization >= lossLimit - 1e-7) agentTripped.add(publicKey);
   }
 
   const riskUtilizationXlm = grossLossXlm + openBuyCommitmentXlm;
