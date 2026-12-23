@@ -245,7 +245,7 @@
     "secrets": "Wallet secrets remain process environment only and are never persisted, returned or logged.",
     "global_risk": {
       "max_gross_loss_xlm": 15,
-      "accounting": "Mark-to-market in XLM; sum positive per-wallet drawdowns without offsetting gains across agents.",
+      "accounting": "Mark-to-market in XLM using the executable best bid; sum positive per-wallet drawdowns without offsetting gains across agents.",
       "per_agent_budget": "Allocate proportionally to each configured wallet's persisted baseline equity.",
       "exposure_limit": "Aggregate outstanding BUY-offer commitment must not exceed 15 XLM.",
       "circuit_breaker": "Latched global stop; cancel configured RYLO/XLM offers; no automatic reset.",
@@ -261,7 +261,9 @@
         "fills between observations and cancellation",
         "Horizon outages",
         "external wallet flows can cause overshoot or distort mark-to-market accounting"
-      ]
+      ],
+      "budget_utilization": "Gross positive drawdown plus outstanding BUY-offer commitment; BUY commitments consume the 15 XLM budget before filling.",
+      "fill_reconciliation": "Reuse decision-loop account snapshots and reconcile RYLO/XLM order-book fills from the global trade feed by ledger sequence."
     }
   },
   "provenance": {
