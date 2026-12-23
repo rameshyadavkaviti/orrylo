@@ -86,6 +86,7 @@ function unavailable(reason: string): RiskCheckResult {
 export class GlobalRiskController {
   private queue: Promise<void> = Promise.resolve();
   private lastMarketCheckAt = 0;
+  private lastTradePollAt = 0;
   private lastEmergencySweepAt = 0;
   private lastBootstrapAttemptAt = 0;
   private lastMarkPriceXlm: number | null = null;
@@ -269,7 +270,10 @@ export class GlobalRiskController {
         this.lastMarketCheckAt = now;
       }
 
-      if (this.tradeCursor !== null) await this.pollRecentTrades();
+      if (this.tradeCursor !== null && now - this.lastTradePollAt >= 15_000) {
+        await this.pollRecentTrades();
+        this.lastTradePollAt = Date.now();
+      }
       if (this.stateDirty || needsMarket || !this.cachedState) {
         const state = await this.persistCachedSnapshot(new Date().toISOString());
         if (state.status === "tripped") await this.handleGlobalTrip(state);
@@ -307,6 +311,7 @@ export class GlobalRiskController {
       for (const [publicKey, portfolio] of refreshed) this.portfolioCache.set(publicKey, portfolio);
     }
     this.bootstrapped = true;
+    this.lastTradePollAt = 0;
     this.stateDirty = true;
   }
 
