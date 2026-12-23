@@ -480,9 +480,12 @@ export class GlobalRiskController {
     for (let page = 0; page < 20; page += 1) {
       const records = await this.fetchTrades(currentCursor);
       if (records.length === 0) return;
-      for (const trade of records) this.applyTrade(trade, agents);
-      currentCursor = records[records.length - 1]!.paging_token ?? currentCursor;
-      this.tradeCursor = currentCursor;
+      for (const trade of records) {
+        this.applyTrade(trade, agents);
+        if (!trade.paging_token) throw new Error("TRADE_FEED_CURSOR_MISSING");
+        this.tradeCursor = trade.paging_token;
+      }
+      currentCursor = this.tradeCursor ?? currentCursor;
       this.stateDirty = true;
       if (records.length < 200) return;
       if (page === 19) throw new Error("RISK_TRADE_FEED_BACKLOG_TOO_LARGE");
