@@ -143,7 +143,9 @@ export class GlobalRiskController {
       this.stateDirty = true;
       if (this.cachedState && this.lastMarkPriceXlm !== null &&
           this.hasCompletePortfolio(this.cachedState.walletPublicKeys)) {
-        await this.persistCachedSnapshot(new Date().toISOString());
+        const state = await this.persistCachedSnapshot(new Date().toISOString());
+        if (state.status === "tripped") await this.handleGlobalTrip(state);
+        else await this.handleAgentTrips(state);
       }
     });
   }
