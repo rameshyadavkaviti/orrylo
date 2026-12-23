@@ -5,11 +5,14 @@ import { RepositoryConflict, type AgentRepository } from "../db/repository.js";
 import type { AgentEvent, EventType } from "../evolution/types.js";
 import { availableActions } from "../identity/types.js";
 import { isAuthorized } from "./auth.js";
+import type { GlobalRiskStore } from "../risk/risk-store.js";
+import { GLOBAL_MAX_LOSS_XLM } from "../risk/risk-store.js";
 
 interface ServerOptions {
   config: AppConfig;
   repository: AgentRepository;
   logger?: boolean;
+  riskStore?: GlobalRiskStore;
 }
 
 const eventTypes = new Set<EventType>(["market_observation", "claimable_balance_observation", "decision_outcome", "social_signal", "operator_feedback", "evaluation_probe"]);
@@ -82,13 +85,24 @@ function parseEvent(body: unknown): { target: string; event: AgentEvent } | unde
   };
 }
 
-export function buildServer({ config, repository, logger = true }: ServerOptions): FastifyInstance {
+export function buildServer({ config, repository, riskStore, logger = true }: ServerOptions): FastifyInstance {
   const server = Fastify({ logger, bodyLimit: 65_536 });
 
   server.get("/healthz", async () => ({ ok: true, service: "orrylo-agent-core" }));
   server.get("/readyz", async (_request, reply) => {
     const readiness = await repository.readiness();
-    const ready = readiness.database && readiness.migrated && readiness.enrollmentHealthy && !config.paused;
+    let riskState = null;
+    let riskStoreHealthy = !config.executionEnabled || config.paused;
+    if (config.executionEnabled && !config.paused && riskStore) {
+      try {
+        riskState = await riskStore.get();
+        riskStoreHealthy = Boolean(riskState && riskState.status === "armed");
+      } catch {
+        riskStoreHealthy = false;
+      }
+    }
+    const ready = readiness.database && readiness.migrated && readiness.enrollmentHealthy &&
+      !config.paused && riskStoreHealthy;
     return reply.code(ready ? 200 : 503).send({
       ready,
       database: readiness.database,
@@ -96,6 +110,14 @@ export function buildServer({ config, repository, logger = true }: ServerOptions
       enrollmentHealthy: readiness.enrollmentHealthy,
       invalidCandidates: readiness.invalidCandidates,
       paused: config.paused,
+      globalRisk: {
+        enabled: config.executionEnabled,
+        healthy: riskStoreHealthy,
+        status: riskState?.status ?? (config.executionEnabled ? "uninitialized" : "disabled"),
+        lossXlm: riskState?.lossXlm ?? null,
+        maxLossXlm: GLOBAL_MAX_LOSS_XLM,
+        individuallyStoppedAgents: riskState?.agentTrippedPublicKeys.length ?? 0,
+      },
     });
   });
 
@@ -111,6 +133,31 @@ export function buildServer({ config, repository, logger = true }: ServerOptions
       return agent ? { agent } : reply.code(404).send({ error: "AGENT_NOT_FOUND" });
     });
     privateServer.get("/metrics", async () => ({ metrics: await repository.metrics() }));
+    privateServer.get("/risk", async (_request, reply) => {
+      if (!config.executionEnabled) return { enabled: false, maxLossXlm: GLOBAL_MAX_LOSS_XLM };
+      if (!riskStore) return reply.code(503).send({ enabled: true, available: false, reason: "RISK_STORE_MISSING" });
+      try {
+        const state = await riskStore.get();
+        if (!state) return reply.code(503).send({ enabled: true, available: false, reason: "BASELINE_NOT_INITIALIZED" });
+        return {
+          enabled: true,
+          available: true,
+          status: state.status,
+          baselineEquityXlm: state.baselineEquityXlm,
+          currentEquityXlm: state.currentEquityXlm,
+          grossLossXlm: state.lossXlm,
+          maxLossXlm: state.maxLossXlm,
+          openBuyCommitmentXlm: state.openBuyCommitmentXlm,
+          configuredAgents: state.walletPublicKeys.length,
+          individuallyStoppedAgents: state.agentTrippedPublicKeys.length,
+          triggerReason: state.triggerReason,
+          triggeredAt: state.triggeredAt,
+          observedAt: state.observedAt,
+        };
+      } catch {
+        return reply.code(503).send({ enabled: true, available: false, reason: "RISK_STORE_UNAVAILABLE" });
+      }
+    });
     privateServer.post("/events", async (request, reply) => {
       if (config.paused) return reply.code(503).send({ error: "PAUSED" });
       const parsed = parseEvent(request.body);
