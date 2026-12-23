@@ -16,17 +16,25 @@ interface RiskAgent {
   publicKey: string;
 }
 
-interface PortfolioEquity {
+export interface RiskPortfolioSnapshot {
   nativeBalanceXlm: number;
   ryloBalance: number;
   openBuyCommitmentXlm: number;
   unsupportedAssets: string[];
 }
 
-interface CancelResult {
-  status: "noop" | "submitted" | "blocked";
-  removed: number;
-  reason?: string;
+interface CachedPortfolio extends RiskPortfolioSnapshot {
+  observedAtMs: number;
+}
+
+interface HorizonTrade {
+  paging_token?: string;
+  base_account?: string;
+  counter_account?: string;
+  base_amount?: string;
+  counter_amount?: string;
+  base_is_seller?: boolean;
+  trade_type?: string;
 }
 
 interface RiskLogger {
@@ -38,6 +46,7 @@ export interface RiskCheckResult {
   allowed: boolean;
   status: "armed" | "tripped" | "unavailable";
   lossXlm: number | null;
+  riskUtilizationXlm: number | null;
   maxLossXlm: 15;
   currentEquityXlm: number | null;
   openBuyCommitmentXlm: number | null;
@@ -67,6 +76,7 @@ function unavailable(reason: string): RiskCheckResult {
     allowed: false,
     status: "unavailable",
     lossXlm: null,
+    riskUtilizationXlm: null,
     maxLossXlm: GLOBAL_MAX_LOSS_XLM,
     currentEquityXlm: null,
     openBuyCommitmentXlm: null,
@@ -76,21 +86,36 @@ function unavailable(reason: string): RiskCheckResult {
 
 export class GlobalRiskController {
   private queue: Promise<void> = Promise.resolve();
-  private lastFullCheckAt = 0;
-  private cachedState: GlobalRiskState | null = null;
-  private pendingBuyCommitmentXlm = 0;
+  private lastMarketCheckAt = 0;
   private lastEmergencySweepAt = 0;
+  private lastBootstrapAttemptAt = 0;
+  private lastMarkPriceXlm: number | null = null;
+  private cachedState: GlobalRiskState | null = null;
+  private bootstrapped = false;
+  private stateDirty = false;
+  private tradeCursor: string | null = null;
+  private readonly portfolioCache = new Map<string, CachedPortfolio>();
+  private readonly pendingBuyByWallet = new Map<string, number>();
 
   constructor(private readonly options: {
     repository: AgentRepository;
     store: GlobalRiskStore;
     observe: () => Promise<MarketSnapshot>;
-    inspectEquity: (publicKey: string) => Promise<PortfolioEquity>;
+    inspectEquity: (publicKey: string) => Promise<RiskPortfolioSnapshot>;
     signerForPublicKey: (publicKey: string) => Keypair | undefined;
-    cancelAllOffers: (publicKey: string, signer: Keypair) => Promise<CancelResult>;
+    cancelAllOffers: (publicKey: string, signer: Keypair) => Promise<{
+      status: "noop" | "submitted" | "blocked";
+      removed: number;
+      reason?: string;
+    }>;
     logger: RiskLogger;
     maxOrderXlm: number;
+    maxPortfolioAgeMs: number;
+    horizonUrl: string;
+    ryloCode: string;
+    ryloIssuer: string;
     refreshIntervalMs?: number;
+    fetcher?: typeof fetch;
   }) {}
 
   private async exclusive<T>(work: () => Promise<T>): Promise<T> {
@@ -103,6 +128,23 @@ export class GlobalRiskController {
     } finally {
       release();
     }
+  }
+
+  async observePortfolio(publicKey: string, portfolio: RiskPortfolioSnapshot | undefined): Promise<void> {
+    await this.exclusive(async () => {
+      if (!portfolio) {
+        this.portfolioCache.delete(publicKey);
+        this.stateDirty = true;
+        return;
+      }
+      this.validatePortfolio(portfolio);
+      this.portfolioCache.set(publicKey, { ...portfolio, observedAtMs: Date.now() });
+      this.pendingBuyByWallet.delete(publicKey);
+      this.stateDirty = true;
+      if (this.cachedState && this.lastMarkPriceXlm !== null) {
+        await this.persistCachedSnapshot(new Date().toISOString());
+      }
+    });
   }
 
   async refresh(): Promise<RiskCheckResult> {
@@ -125,24 +167,44 @@ export class GlobalRiskController {
 
       const state = this.cachedState;
       if (!state || state.agentTrippedPublicKeys.includes(publicKey)) {
-        if (state?.agentTrippedPublicKeys.includes(publicKey)) {
-          await this.cancelWalletOffers(publicKey);
-        }
+        if (state?.agentTrippedPublicKeys.includes(publicKey)) await this.cancelWalletOffers(publicKey);
         return { status: "blocked", reason: "AGENT_RISK_STOP" };
       }
 
-      if (action === "buy" &&
-          state.openBuyCommitmentXlm + this.pendingBuyCommitmentXlm + this.options.maxOrderXlm >
-            GLOBAL_MAX_LOSS_XLM + 1e-9) {
-        return { status: "blocked", reason: "GLOBAL_BUY_EXPOSURE_LIMIT" };
+      const pendingBuy = [...this.pendingBuyByWallet.values()].reduce((sum, value) => sum + value, 0);
+      if (action === "buy") {
+        const nextUtilization = state.riskUtilizationXlm + pendingBuy + this.options.maxOrderXlm;
+        if (nextUtilization >= GLOBAL_MAX_LOSS_XLM - 1e-7) {
+          const tripped = await this.options.store.trip("GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED");
+          if (tripped) {
+            this.cachedState = tripped;
+            await this.handleGlobalTrip(tripped);
+          }
+          return { status: "blocked", reason: "GLOBAL_RISK_STOP" };
+        }
+        this.pendingBuyByWallet.set(
+          publicKey,
+          (this.pendingBuyByWallet.get(publicKey) ?? 0) + this.options.maxOrderXlm,
+        );
       }
 
-      const result = await execute();
-      if (result.status === "submitted" && action === "buy") {
-        this.pendingBuyCommitmentXlm += this.options.maxOrderXlm;
+      try {
+        const result = await execute();
+        if (action === "buy" && result.status !== "submitted") this.releasePendingBuy(publicKey);
+        return result;
+      } catch (error) {
+        // Keep the reserve after an ambiguous submit error until a fresh wallet
+        // inspection reconciles whether the offer was accepted.
+        throw error;
       }
-      return result;
     });
+  }
+
+  private releasePendingBuy(publicKey: string): void {
+    const current = this.pendingBuyByWallet.get(publicKey) ?? 0;
+    const next = current - this.options.maxOrderXlm;
+    if (next > 1e-9) this.pendingBuyByWallet.set(publicKey, next);
+    else this.pendingBuyByWallet.delete(publicKey);
   }
 
   private async refreshUnlocked(force: boolean): Promise<RiskCheckResult> {
@@ -154,90 +216,69 @@ export class GlobalRiskController {
         return this.toResult(persisted);
       }
 
-      const now = Date.now();
-      const refreshInterval = this.options.refreshIntervalMs ?? 10_000;
-      if (!force && this.cachedState && now - this.lastFullCheckAt < refreshInterval) {
-        return this.toResult(this.cachedState);
-      }
-
-      const snapshot = await this.options.observe();
-      const context = snapshot.context;
-      const bid = context.bestBidXlm;
-      const ask = context.bestAskXlm;
-      const mid = bid !== null && ask !== null ? (bid + ask) / 2 : 0;
-      const spread = mid > 0 && bid !== null && ask !== null ? (ask - bid) / mid : Infinity;
-      const observedAt = Date.parse(snapshot.observedAt);
-
-      if (bid === null || ask === null || bid <= 0 || ask <= bid ||
-          context.bidDepthRylo < 5 || context.askDepthRylo < 5 ||
-          !Number.isFinite(spread) || spread > 0.10 ||
-          !Number.isFinite(observedAt) || now - observedAt > 60_000) {
-        return unavailable("MARKET_MARK_UNRELIABLE");
-      }
-
       const agents = (await this.options.repository.list())
         .filter((agent) => agent.configured)
         .map((agent) => ({ id: agent.id, publicKey: agent.publicKey } satisfies RiskAgent))
         .sort((a, b) => a.publicKey.localeCompare(b.publicKey));
       if (agents.length === 0) return unavailable("NO_CONFIGURED_AGENTS");
-
-      const rows = await mapLimit(agents, 12, async (agent) => {
-        const portfolio = await this.options.inspectEquity(agent.publicKey);
-        if (portfolio.unsupportedAssets.length > 0) {
-          throw new Error("UNSUPPORTED_ASSET_IN_AGENT_WALLET");
+      const walletKeys = agents.map((agent) => agent.publicKey);
+      if (persisted && JSON.stringify(walletKeys) !== JSON.stringify(persisted.walletPublicKeys)) {
+        const tripped = await this.options.store.trip("CONFIGURED_WALLET_SCOPE_CHANGED");
+        if (tripped) {
+          this.cachedState = tripped;
+          await this.handleGlobalTrip(tripped);
+          return this.toResult(tripped);
         }
-        // Value long RYLO inventory at the executable bid, not the midpoint.
-        const equityXlm = portfolio.nativeBalanceXlm + portfolio.ryloBalance * bid;
-        if (!Number.isFinite(equityXlm) || equityXlm < 0) {
-          throw new Error("INVALID_AGENT_EQUITY");
-        }
-        const wallet: WalletRiskEquity = {
-          equityXlm,
-          openBuyCommitmentXlm: portfolio.openBuyCommitmentXlm,
-        };
-        return [agent.publicKey, wallet] as const;
-      });
-
-      const equityByPublicKey = Object.fromEntries(rows) as GlobalRiskSnapshotInput["equityByPublicKey"];
-      const input: GlobalRiskSnapshotInput = {
-        equityByPublicKey,
-        observedAt: snapshot.observedAt,
-      };
-
-      let state = persisted
-        ? await this.options.store.update(input)
-        : await this.options.store.initialize(input);
-
-      this.cachedState = state;
-      this.lastFullCheckAt = now;
-      this.pendingBuyCommitmentXlm = 0;
-
-      if (state.status === "tripped") {
-        await this.handleGlobalTrip(state);
-      } else {
-        await this.handleAgentTrips(state);
+        return unavailable("CONFIGURED_WALLET_SCOPE_CHANGED");
       }
 
-      this.options.logger.info({
-        event: "global_risk_snapshot",
-        status: state.status,
-        configuredAgents: state.walletPublicKeys.length,
-        currentEquityXlm: Number(state.currentEquityXlm.toFixed(7)),
-        baselineEquityXlm: Number(state.baselineEquityXlm.toFixed(7)),
-        grossLossXlm: Number(state.lossXlm.toFixed(7)),
-        maxLossXlm: GLOBAL_MAX_LOSS_XLM,
-        openBuyCommitmentXlm: Number(state.openBuyCommitmentXlm.toFixed(7)),
-        individuallyStoppedAgents: state.agentTrippedPublicKeys.length,
-        observedAt: state.observedAt,
-      });
-
-      if (state.openBuyCommitmentXlm > GLOBAL_MAX_LOSS_XLM + 1e-9 && state.status === "armed") {
-        state = (await this.options.store.trip("GLOBAL_BUY_EXPOSURE_OVER_15_XLM")) ?? state;
-        this.cachedState = state;
-        await this.handleGlobalTrip(state);
+      if (!this.bootstrapped) {
+        const now = Date.now();
+        if (this.lastBootstrapAttemptAt > 0 && now - this.lastBootstrapAttemptAt < 60_000) {
+          return unavailable("RISK_PORTFOLIO_BOOTSTRAP_RETRY_DELAY");
+        }
+        this.lastBootstrapAttemptAt = now;
+        await this.bootstrapPortfolio(agents);
       }
 
-      return this.toResult(state);
+      const missing = walletKeys.filter((publicKey) => !this.portfolioCache.has(publicKey));
+      if (missing.length > 0) return unavailable("PORTFOLIO_SNAPSHOT_MISSING");
+      const now = Date.now();
+      const stale = walletKeys.some((publicKey) =>
+        now - this.portfolioCache.get(publicKey)!.observedAtMs > this.options.maxPortfolioAgeMs);
+      if (stale) return unavailable("PORTFOLIO_SNAPSHOT_STALE");
+
+      const refreshInterval = this.options.refreshIntervalMs ?? 15_000;
+      const needsMarket = force || this.lastMarkPriceXlm === null ||
+        now - this.lastMarketCheckAt >= refreshInterval;
+      if (needsMarket) {
+        const snapshot = await this.options.observe();
+        const bid = snapshot.context.bestBidXlm;
+        const ask = snapshot.context.bestAskXlm;
+        const mid = bid !== null && ask !== null ? (bid + ask) / 2 : 0;
+        const spread = mid > 0 && bid !== null && ask !== null ? (ask - bid) / mid : Infinity;
+        const observedAt = Date.parse(snapshot.observedAt);
+        if (bid === null || ask === null || bid <= 0 || ask <= bid ||
+            snapshot.context.bidDepthRylo < 5 || snapshot.context.askDepthRylo < 5 ||
+            !Number.isFinite(spread) || spread > 0.10 ||
+            !Number.isFinite(observedAt) || now - observedAt > 60_000) {
+          return unavailable("MARKET_MARK_UNRELIABLE");
+        }
+        this.lastMarkPriceXlm = bid;
+        this.lastMarketCheckAt = now;
+      }
+
+      if (this.tradeCursor !== null) await this.pollRecentTrades();
+      if (this.stateDirty || needsMarket || !this.cachedState) {
+        const state = await this.persistCachedSnapshot(new Date().toISOString());
+        if (state.status === "tripped") await this.handleGlobalTrip(state);
+        else await this.handleAgentTrips(state);
+      } else if (persisted) {
+        this.cachedState = persisted;
+      }
+
+      if (!this.cachedState) return unavailable("GLOBAL_RISK_BASELINE_NOT_INITIALIZED");
+      return this.toResult(this.cachedState);
     } catch (error) {
       const reason = error instanceof Error ? error.message.slice(0, 100) : "RISK_CHECK_FAILED";
       this.options.logger.error({ event: "global_risk_check_unavailable", reason });
@@ -245,11 +286,194 @@ export class GlobalRiskController {
     }
   }
 
+  private async bootstrapPortfolio(agents: RiskAgent[]): Promise<void> {
+    this.tradeCursor = await this.readLatestTradeCursor();
+    const rows = await mapLimit(agents, 10, async (agent) => {
+      const portfolio = await this.options.inspectEquity(agent.publicKey);
+      this.validatePortfolio(portfolio);
+      return [agent.publicKey, { ...portfolio, observedAtMs: Date.now() }] as const;
+    });
+    this.portfolioCache.clear();
+    for (const [publicKey, portfolio] of rows) this.portfolioCache.set(publicKey, portfolio);
+
+    const affected = await this.collectTradesSinceCursor();
+    if (affected.size > 0) {
+      const refreshed = await mapLimit([...affected], 10, async (publicKey) => {
+        const portfolio = await this.options.inspectEquity(publicKey);
+        this.validatePortfolio(portfolio);
+        return [publicKey, { ...portfolio, observedAtMs: Date.now() }] as const;
+      });
+      for (const [publicKey, portfolio] of refreshed) this.portfolioCache.set(publicKey, portfolio);
+    }
+    this.bootstrapped = true;
+    this.stateDirty = true;
+  }
+
+  private validatePortfolio(portfolio: RiskPortfolioSnapshot): void {
+    if (!Number.isFinite(portfolio.nativeBalanceXlm) || portfolio.nativeBalanceXlm < 0 ||
+        !Number.isFinite(portfolio.ryloBalance) || portfolio.ryloBalance < 0 ||
+        !Number.isFinite(portfolio.openBuyCommitmentXlm) || portfolio.openBuyCommitmentXlm < 0) {
+      throw new Error("INVALID_AGENT_EQUITY");
+    }
+    if (portfolio.unsupportedAssets.length > 0) throw new Error("UNSUPPORTED_ASSET_IN_AGENT_WALLET");
+  }
+
+  private buildSnapshotInput(observedAt: string): GlobalRiskSnapshotInput {
+    if (this.lastMarkPriceXlm === null) throw new Error("RISK_MARK_PRICE_MISSING");
+    const equityByPublicKey: GlobalRiskSnapshotInput["equityByPublicKey"] = {};
+    for (const [publicKey, portfolio] of this.portfolioCache) {
+      this.validatePortfolio(portfolio);
+      equityByPublicKey[publicKey] = {
+        equityXlm: portfolio.nativeBalanceXlm + portfolio.ryloBalance * this.lastMarkPriceXlm,
+        openBuyCommitmentXlm: portfolio.openBuyCommitmentXlm,
+      };
+    }
+    return { equityByPublicKey, observedAt };
+  }
+
+  private async persistCachedSnapshot(observedAt: string): Promise<GlobalRiskState> {
+    const input = this.buildSnapshotInput(observedAt);
+    const state = this.cachedState
+      ? await this.options.store.update(input)
+      : await this.options.store.initialize(input);
+    this.cachedState = state;
+    this.stateDirty = false;
+    this.options.logger.info({
+      event: "global_risk_snapshot",
+      status: state.status,
+      configuredAgents: state.walletPublicKeys.length,
+      currentEquityXlm: Number(state.currentEquityXlm.toFixed(7)),
+      baselineEquityXlm: Number(state.baselineEquityXlm.toFixed(7)),
+      grossLossXlm: Number(state.lossXlm.toFixed(7)),
+      openBuyCommitmentXlm: Number(state.openBuyCommitmentXlm.toFixed(7)),
+      riskUtilizationXlm: Number(state.riskUtilizationXlm.toFixed(7)),
+      maxLossXlm: GLOBAL_MAX_LOSS_XLM,
+      individuallyStoppedAgents: state.agentTrippedPublicKeys.length,
+      observedAt: state.observedAt,
+    });
+    return state;
+  }
+
+  private async readLatestTradeCursor(): Promise<string> {
+    const url = new URL(this.options.horizonUrl.replace(/\/$/, "") + "/trades");
+    url.searchParams.set("base_asset", this.options.ryloCode + ":" + this.options.ryloIssuer);
+    url.searchParams.set("counter_asset", "XLM");
+    url.searchParams.set("trade_type", "orderbook");
+    url.searchParams.set("order", "desc");
+    url.searchParams.set("limit", "1");
+    const response = await (this.options.fetcher ?? fetch)(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error("HORIZON_TRADE_CURSOR_ERROR:" + response.status);
+    const body = await response.json() as { _embedded?: { records?: HorizonTrade[] } };
+    return body._embedded?.records?.[0]?.paging_token ?? "now";
+  }
+
+  private async collectTradesSinceCursor(): Promise<Set<string>> {
+    const affected = new Set<string>();
+    const agents = new Set((await this.options.repository.list())
+      .filter((agent) => agent.configured)
+      .map((agent) => agent.publicKey));
+    let cursor = this.tradeCursor ?? "now";
+    for (let page = 0; page < 20; page += 1) {
+      const records = await this.fetchTrades(cursor);
+      if (records.length === 0) break;
+      for (const trade of records) {
+        if (trade.base_account && agents.has(trade.base_account)) affected.add(trade.base_account);
+        if (trade.counter_account && agents.has(trade.counter_account)) affected.add(trade.counter_account);
+      }
+      cursor = records[records.length - 1]!.paging_token ?? cursor;
+      this.tradeCursor = cursor;
+      if (records.length < 200) break;
+      if (page === 19) throw new Error("RISK_BOOTSTRAP_TRADE_BACKLOG_TOO_LARGE");
+    }
+    return affected;
+  }
+
+  private async fetchTrades(cursor: string): Promise<HorizonTrade[]> {
+    const url = new URL(this.options.horizonUrl.replace(/\/$/, "") + "/trades");
+    url.searchParams.set("base_asset", this.options.ryloCode + ":" + this.options.ryloIssuer);
+    url.searchParams.set("counter_asset", "XLM");
+    url.searchParams.set("trade_type", "orderbook");
+    url.searchParams.set("order", "asc");
+    url.searchParams.set("limit", "200");
+    url.searchParams.set("cursor", cursor);
+    const response = await (this.options.fetcher ?? fetch)(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error("HORIZON_TRADE_FEED_ERROR:" + response.status);
+    const body = await response.json() as { _embedded?: { records?: HorizonTrade[] } };
+    return body._embedded?.records ?? [];
+  }
+
+  private async pollRecentTrades(): Promise<void> {
+    const cursor = this.tradeCursor;
+    if (!cursor) return;
+    const agents = new Set((await this.options.repository.list())
+      .filter((agent) => agent.configured)
+      .map((agent) => agent.publicKey));
+    let currentCursor = cursor;
+    for (let page = 0; page < 20; page += 1) {
+      const records = await this.fetchTrades(currentCursor);
+      if (records.length === 0) return;
+      for (const trade of records) this.applyTrade(trade, agents);
+      currentCursor = records[records.length - 1]!.paging_token ?? currentCursor;
+      this.tradeCursor = currentCursor;
+      this.stateDirty = true;
+      if (records.length < 200) return;
+      if (page === 19) throw new Error("RISK_TRADE_FEED_BACKLOG_TOO_LARGE");
+    }
+  }
+
+  private applyTrade(trade: HorizonTrade, agents: Set<string>): void {
+    if (trade.trade_type && trade.trade_type !== "orderbook") return;
+    const baseAccount = trade.base_account;
+    const counterAccount = trade.counter_account;
+    const baseAmount = Number(trade.base_amount);
+    const counterAmount = Number(trade.counter_amount);
+    if (!baseAccount || !counterAccount || !Number.isFinite(baseAmount) ||
+        !Number.isFinite(counterAmount) || baseAmount <= 0 || counterAmount <= 0) return;
+
+    const baseIsSeller = trade.base_is_seller === true;
+    const baseSide = baseIsSeller
+      ? { ryloDelta: -baseAmount, xlmDelta: counterAmount }
+      : { ryloDelta: baseAmount, xlmDelta: -counterAmount };
+    const counterSide = baseIsSeller
+      ? { ryloDelta: baseAmount, xlmDelta: -counterAmount }
+      : { ryloDelta: -baseAmount, xlmDelta: counterAmount };
+    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0);
+    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0);
+  }
+
+  private applyWalletTrade(
+    publicKey: string,
+    delta: { ryloDelta: number; xlmDelta: number },
+    agents: Set<string>,
+    xlmBuyAmount: number,
+  ): void {
+    if (!agents.has(publicKey)) return;
+    const cached = this.portfolioCache.get(publicKey);
+    if (!cached) throw new Error("TRADE_FEED_WALLET_SNAPSHOT_MISSING");
+    const nextRylo = cached.ryloBalance + delta.ryloDelta;
+    const nextXlm = cached.nativeBalanceXlm + delta.xlmDelta;
+    if (nextRylo < -1e-7 || nextXlm < -1e-7) throw new Error("TRADE_FEED_BALANCE_UNDERFLOW");
+    this.portfolioCache.set(publicKey, {
+      ...cached,
+      ryloBalance: Math.max(0, nextRylo),
+      nativeBalanceXlm: Math.max(0, nextXlm),
+      openBuyCommitmentXlm: Math.max(0, cached.openBuyCommitmentXlm - xlmBuyAmount),
+      observedAtMs: Date.now(),
+    });
+  }
+
   private toResult(state: GlobalRiskState): RiskCheckResult {
     return {
       allowed: state.status === "armed",
       status: state.status,
       lossXlm: state.lossXlm,
+      riskUtilizationXlm: state.riskUtilizationXlm,
       maxLossXlm: GLOBAL_MAX_LOSS_XLM,
       currentEquityXlm: state.currentEquityXlm,
       openBuyCommitmentXlm: state.openBuyCommitmentXlm,
@@ -272,6 +496,7 @@ export class GlobalRiskController {
       event: "global_risk_kill_switch",
       reason: state.triggerReason ?? "GLOBAL_RISK_STOP",
       lossXlm: state.lossXlm,
+      riskUtilizationXlm: state.riskUtilizationXlm,
       maxLossXlm: GLOBAL_MAX_LOSS_XLM,
     });
     await mapLimit(agents, 5, async (agent) => {
