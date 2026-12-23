@@ -493,13 +493,15 @@ export class GlobalRiskController {
   }
 
   private applyTrade(trade: HorizonTrade, agents: Set<string>): void {
-    if (trade.trade_type && trade.trade_type !== "orderbook") return;
+    if (trade.trade_type !== "orderbook") throw new Error("TRADE_FEED_TYPE_MISMATCH");
     const baseAccount = trade.base_account;
     const counterAccount = trade.counter_account;
     const baseAmount = Number(trade.base_amount);
     const counterAmount = Number(trade.counter_amount);
     if (!baseAccount || !counterAccount || !Number.isFinite(baseAmount) ||
-        !Number.isFinite(counterAmount) || baseAmount <= 0 || counterAmount <= 0) return;
+        !Number.isFinite(counterAmount) || baseAmount <= 0 || counterAmount <= 0) {
+      throw new Error("TRADE_FEED_RECORD_INVALID");
+    }
     if (typeof trade.base_is_seller !== "boolean") throw new Error("TRADE_FEED_DIRECTION_MISSING");
 
     const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
