@@ -142,6 +142,12 @@ export function loadConfig(env: Env = process.env): AppConfig {
   if (claimExecutionEnabled && !claimableObservationEnabled) {
     throw new ConfigError("CONFIG_INVALID", "Claim execution requires claimable-balance observation");
   }
+  if (executionEnabled && claimExecutionEnabled) {
+    throw new ConfigError(
+      "CONFIG_INVALID",
+      "Global risk accounting requires claim execution to remain disabled while live trading is enabled",
+    );
+  }
   const executionMaxTradeXlm = executionEnabled ? requiredPositiveNumber(env, "ORRYLO_EXECUTION_MAX_TRADE_XLM") : positiveNumber(env, "ORRYLO_EXECUTION_MAX_TRADE_XLM", 0.1);
   // Zero disables the formerly mandatory order-size floor. A technical dust filter stays in execution.
   const executionMinOrderXlm = nonNegativeNumber(env, "ORRYLO_EXECUTION_MIN_ORDER_XLM", 0);
