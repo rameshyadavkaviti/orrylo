@@ -17,12 +17,14 @@ export interface GlobalRiskState {
   baselineEquityXlm: number;
   currentEquityXlm: number;
   lossXlm: number;
+  riskUtilizationXlm: number;
   maxLossXlm: 15;
   status: "armed" | "tripped";
   walletPublicKeys: string[];
   agentBaselines: Record<string, number>;
   agentCurrentEquityXlm: Record<string, number>;
   agentLossXlm: Record<string, number>;
+  agentRiskUtilizationXlm: Record<string, number>;
   agentLossLimitsXlm: Record<string, number>;
   agentTrippedPublicKeys: string[];
   openBuyCommitmentXlm: number;
@@ -62,6 +64,7 @@ function createBaseline(input: GlobalRiskSnapshotInput): GlobalRiskState {
   const agentBaselines: Record<string, number> = {};
   const agentCurrentEquityXlm: Record<string, number> = {};
   const agentLossXlm: Record<string, number> = {};
+  const agentRiskUtilizationXlm: Record<string, number> = {};
   const agentLossLimitsXlm: Record<string, number> = {};
   let baselineEquityXlm = 0;
   let openBuyCommitmentXlm = 0;
@@ -73,6 +76,7 @@ function createBaseline(input: GlobalRiskSnapshotInput): GlobalRiskState {
     agentBaselines[publicKey] = row.equityXlm;
     agentCurrentEquityXlm[publicKey] = row.equityXlm;
     agentLossXlm[publicKey] = 0;
+    agentRiskUtilizationXlm[publicKey] = row.openBuyCommitmentXlm;
   }
   if (!(baselineEquityXlm > 0)) throw new Error("ZERO_BASELINE_EQUITY");
 
@@ -86,12 +90,14 @@ function createBaseline(input: GlobalRiskSnapshotInput): GlobalRiskState {
     baselineEquityXlm,
     currentEquityXlm: baselineEquityXlm,
     lossXlm: 0,
+    riskUtilizationXlm: openBuyCommitmentXlm,
     maxLossXlm: GLOBAL_MAX_LOSS_XLM,
     status: "armed",
     walletPublicKeys,
     agentBaselines,
     agentCurrentEquityXlm,
     agentLossXlm,
+    agentRiskUtilizationXlm,
     agentLossLimitsXlm,
     agentTrippedPublicKeys: [],
     openBuyCommitmentXlm,
@@ -116,6 +122,7 @@ function applySnapshot(state: GlobalRiskState, input: GlobalRiskSnapshotInput): 
 
   const agentCurrentEquityXlm: Record<string, number> = {};
   const agentLossXlm: Record<string, number> = {};
+  const agentRiskUtilizationXlm: Record<string, number> = {};
   const agentTripped = new Set(state.agentTrippedPublicKeys);
   let currentEquityXlm = 0;
   let grossLossXlm = 0;
@@ -127,28 +134,33 @@ function applySnapshot(state: GlobalRiskState, input: GlobalRiskSnapshotInput): 
     if (baseline === undefined) throw new Error("RISK_BASELINE_WALLET_MISSING");
     const loss = Math.max(0, baseline - row.equityXlm);
     const lossLimit = state.agentLossLimitsXlm[publicKey] ?? 0;
+    const agentRiskUtilization = loss + row.openBuyCommitmentXlm;
     agentCurrentEquityXlm[publicKey] = row.equityXlm;
     agentLossXlm[publicKey] = loss;
+    agentRiskUtilizationXlm[publicKey] = agentRiskUtilization;
     currentEquityXlm += row.equityXlm;
     grossLossXlm += loss;
     openBuyCommitmentXlm += row.openBuyCommitmentXlm;
-    if (lossLimit > 0 && loss >= lossLimit) agentTripped.add(publicKey);
+    if (lossLimit > 0 && agentRiskUtilization >= lossLimit - 1e-7) agentTripped.add(publicKey);
   }
 
-  const globalLossReached = grossLossXlm >= GLOBAL_MAX_LOSS_XLM;
+  const riskUtilizationXlm = grossLossXlm + openBuyCommitmentXlm;
+  const globalLossReached = riskUtilizationXlm >= GLOBAL_MAX_LOSS_XLM - 1e-7;
   const status = state.status === "tripped" || globalLossReached ? "tripped" : "armed";
   return {
     ...state,
     currentEquityXlm,
     lossXlm: state.status === "tripped" ? Math.max(state.lossXlm, grossLossXlm) : grossLossXlm,
+    riskUtilizationXlm,
     status,
     agentCurrentEquityXlm,
     agentLossXlm,
+    agentRiskUtilizationXlm,
     agentTrippedPublicKeys: [...agentTripped].sort(),
     openBuyCommitmentXlm,
     observedAt: input.observedAt,
     triggeredAt: status === "tripped" ? state.triggeredAt ?? input.observedAt : null,
-    triggerReason: state.triggerReason ?? (globalLossReached ? "GLOBAL_GROSS_LOSS_LIMIT_15_XLM" : null),
+    triggerReason: state.triggerReason ?? (globalLossReached ? "GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED" : null),
   };
 }
 
