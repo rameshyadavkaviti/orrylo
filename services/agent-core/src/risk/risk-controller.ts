@@ -316,6 +316,11 @@ export class GlobalRiskController {
   }
 
   private async bootstrapPortfolio(agents: RiskAgent[]): Promise<void> {
+    const signerMissing = agents.find((agent) => {
+      const signer = this.options.signerForPublicKey(agent.publicKey);
+      return !signer || signer.publicKey() !== agent.publicKey;
+    });
+    if (signerMissing) throw new Error("RISK_SIGNER_MISSING_OR_MISMATCH");
     this.tradeCursor = await this.readLatestTradeCursor();
     const rows = await mapLimit(agents, 10, async (agent) => {
       const portfolio = await this.options.inspectEquity(agent.publicKey);
