@@ -115,6 +115,7 @@ export class GlobalRiskController {
     ryloCode: string;
     ryloIssuer: string;
     refreshIntervalMs?: number;
+    tradePollIntervalMs?: number;
     fetcher?: typeof fetch;
   }) {}
 
@@ -272,7 +273,7 @@ export class GlobalRiskController {
         this.lastMarketCheckAt = now;
       }
 
-      if (this.tradeCursor !== null && now - this.lastTradePollAt >= 15_000) {
+      if (this.tradeCursor !== null && now - this.lastTradePollAt >= (this.options.tradePollIntervalMs ?? 15_000)) {
         await this.pollRecentTrades();
         this.lastTradePollAt = Date.now();
       }
