@@ -341,7 +341,7 @@ export class GlobalRiskController {
       const refreshed = await mapLimit([...affected.keys()], 10, async (publicKey) => {
         const portfolio = await this.options.inspectEquity(publicKey);
         this.validatePortfolio(portfolio);
-        if (portfolio.lastModifiedTimeMs < affected.get(publicKey)! - 1_000) {
+        if (portfolio.lastModifiedTimeMs < affected.get(publicKey)!) {
           throw new Error("BOOTSTRAP_ACCOUNT_BEHIND_TRADE_FEED");
         }
         const now = Date.now();
@@ -523,9 +523,8 @@ export class GlobalRiskController {
     if (!agents.has(publicKey)) return;
     const cached = this.portfolioCache.get(publicKey);
     if (!cached) throw new Error("TRADE_FEED_WALLET_SNAPSHOT_MISSING");
-    // Account snapshots already include fills from clearly earlier ledger-close times.
-    // The 1s tolerance deliberately favors a conservative double-count over a missed loss.
-    if (tradeTimeMs < cached.lastModifiedTimeMs - 1_000) return;
+    // Account snapshots already include fills whose ledger-close time is at or before their last-modified time.
+    if (tradeTimeMs <= cached.lastModifiedTimeMs) return;
     const nextRylo = cached.ryloBalance + delta.ryloDelta;
     const nextXlm = cached.nativeBalanceXlm + delta.xlmDelta;
     if (nextRylo < -1e-7 || nextXlm < -1e-7) throw new Error("TRADE_FEED_BALANCE_UNDERFLOW");
