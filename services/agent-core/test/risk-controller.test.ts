@@ -202,7 +202,21 @@ test("aggregate open BUY commitment is capped at 15 XLM", async () => {
     amountRylo: 1,
     maxXlm: 0.1,
   }));
-  assert.deepEqual(result, { status: "blocked", reason: "GLOBAL_BUY_EXPOSURE_LIMIT" });
+  assert.deepEqual(result, { status: "blocked", reason: "GLOBAL_RISK_STOP" });
+});
+
+test("baseline trips immediately when existing BUY commitments exhaust the system budget", async () => {
+  const store = new InMemoryGlobalRiskStore();
+  const state = await store.initialize({
+    observedAt: new Date().toISOString(),
+    equityByPublicKey: {
+      [walletA]: { equityXlm: 100, openBuyCommitmentXlm: 10 },
+      [walletB]: { equityXlm: 200, openBuyCommitmentXlm: 5 },
+    },
+  });
+  assert.equal(state.status, "tripped");
+  assert.equal(state.riskUtilizationXlm, 15);
+  assert.equal(state.triggerReason, "GLOBAL_RISK_BUDGET_15_XLM_EXHAUSTED");
 });
 
 test("unreliable market valuation fails closed", async () => {
