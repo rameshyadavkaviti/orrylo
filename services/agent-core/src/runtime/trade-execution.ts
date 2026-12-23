@@ -321,6 +321,8 @@ export class StellarTradeExecutor {
   async inspectEquity(publicKey: string): Promise<{
     nativeBalanceXlm: number;
     ryloBalance: number;
+    hasRyloTrustline: boolean;
+    openOffers: number;
     openBuyCommitmentXlm: number;
     unsupportedAssets: string[];
   }> {
@@ -344,6 +346,8 @@ export class StellarTradeExecutor {
     return {
       nativeBalanceXlm: number(native?.balance),
       ryloBalance: number(trustline?.balance),
+      hasRyloTrustline: Boolean(trustline),
+      openOffers: this.relevantOffers(offerPage.records).length,
       openBuyCommitmentXlm,
       unsupportedAssets,
     };
