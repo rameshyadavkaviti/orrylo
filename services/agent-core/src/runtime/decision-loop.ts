@@ -38,6 +38,16 @@ export interface MarketSnapshot {
   context: MarketContext;
 }
 
+export interface AgentPortfolioSnapshot {
+  nativeBalanceXlm: number;
+  ryloBalance: number;
+  hasRyloTrustline: boolean;
+  openOffers: number;
+  openBuyCommitmentXlm?: number;
+  unsupportedAssets?: string[];
+  lastModifiedLedger?: number;
+}
+
 interface LoggerLike {
   info(value: unknown): void;
   error(value: unknown): void;
@@ -150,7 +160,8 @@ export class DecisionRunner {
     repository: AgentRepository;
     observe: () => Promise<MarketSnapshot>;
     logger: LoggerLike;
-    inspectPortfolio?: (publicKey: string) => Promise<{ nativeBalanceXlm: number; ryloBalance: number; hasRyloTrustline: boolean; openOffers: number }>;
+    inspectPortfolio?: (publicKey: string) => Promise<AgentPortfolioSnapshot>;
+    onPortfolioSnapshot?: (publicKey: string, portfolio: AgentPortfolioSnapshot | undefined) => Promise<void>;
     signerForPublicKey?: (publicKey: string) => Keypair | undefined;
     executeTrade?: (intent: TradeExecutionIntent, signer: Keypair) => Promise<TradeExecutionResult>;
     maintainOffers?: (publicKey: string, signer: Keypair) => Promise<{ status: "noop" | "submitted" | "blocked"; removed: number; reason?: string }>;
@@ -195,7 +206,7 @@ export class DecisionRunner {
             }
           }
         }
-        let portfolio: { nativeBalanceXlm: number; ryloBalance: number; hasRyloTrustline: boolean; openOffers: number } | undefined;
+        let portfolio: AgentPortfolioSnapshot | undefined;
         if (this.options.inspectPortfolio) {
           try {
             portfolio = await withTimeout(
@@ -211,6 +222,22 @@ export class DecisionRunner {
               agentId: agent.id,
               error: error instanceof Error ? error.name : "UnknownError",
             });
+          }
+        }
+        if (this.options.onPortfolioSnapshot) {
+          try {
+            await this.options.onPortfolioSnapshot(agent.publicKey, portfolio);
+          } catch (error) {
+            this.options.logger.error({
+              event: "risk_portfolio_snapshot_update_failed",
+              agentId: agent.id,
+              error: error instanceof Error ? error.name : "UnknownError",
+            });
+            try {
+              await this.options.onPortfolioSnapshot(agent.publicKey, undefined);
+            } catch {
+              // Risk execution gate will fail closed if the portfolio cache is incomplete.
+            }
           }
         }
         const episode: AgentEvent = {

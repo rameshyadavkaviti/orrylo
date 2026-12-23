@@ -7,6 +7,8 @@ import { EnrollmentLoop } from "./evolution-loop.js";
 import { DecisionRunner, HorizonMarketObserver } from "./decision-loop.js";
 import { ClaimableBalanceRunner, HorizonClaimableBalanceObserver, signerForPublicKey, StellarClaimExecutor } from "./claimable-loop.js";
 import { StellarTradeExecutor } from "./trade-execution.js";
+import { GlobalRiskController } from "../risk/risk-controller.js";
+import type { GlobalRiskStore } from "../risk/risk-store.js";
 
 interface ServerLike {
   listen(options?: { host: string; port: number }): Promise<unknown>;
@@ -26,6 +28,7 @@ export async function startRuntime(options: {
   env: Record<string, string | undefined>;
   server: ServerLike;
   logger: LoggerLike;
+  riskStore?: GlobalRiskStore;
 }): Promise<RuntimeHandle> {
   const { config, repository, env, server, logger } = options;
   await server.listen({ host: config.host, port: config.port });
@@ -64,14 +67,73 @@ export async function startRuntime(options: {
     maxBuyPriceXlm: config.executionMaxBuyPriceXlm,
     maxOpenOffers: config.executionMaxOpenOffers,
   });
+  const riskController = config.executionEnabled && options.riskStore
+    ? new GlobalRiskController({
+        repository,
+        store: options.riskStore,
+        observe: () => marketObserver.observe(),
+        inspectEquity: (publicKey) => tradeExecutor.inspectEquity(publicKey),
+        signerForPublicKey: signer,
+        cancelAllOffers: (publicKey, keypair) => tradeExecutor.cancelAllOffers(publicKey, keypair),
+        logger,
+        maxOrderXlm: config.executionMaxTradeXlm,
+        maxPortfolioAgeMs: config.decisionIntervalMs + 60_000,
+        horizonUrl: config.horizonUrl,
+        ryloCode: config.ryloCode,
+        ryloIssuer: config.ryloIssuer,
+        refreshIntervalMs: 15_000,
+        tradePollIntervalMs: 30_000,
+      })
+    : undefined;
+
+  // A persistent baseline is captured before the first live trade. If the
+  // market mark, wallet set, database, or any wallet balance cannot be verified,
+  // the execution gate stays closed while cognitive episodes may continue.
+  if (config.executionEnabled && !config.paused) {
+    if (!riskController) {
+      logger.error({ event: "global_risk_controller_missing", executionBlocked: true });
+    } else {
+      const initialRisk = await riskController.refresh();
+      logger.info({
+        event: "global_risk_initial_check",
+        status: initialRisk.status,
+        allowed: initialRisk.allowed,
+        lossXlm: initialRisk.lossXlm,
+        riskUtilizationXlm: initialRisk.riskUtilizationXlm,
+        maxLossXlm: initialRisk.maxLossXlm,
+        reason: initialRisk.reason,
+      });
+    }
+  }
+
+  const riskLoop = riskController
+    ? new EnrollmentLoop(15_000, async () => {
+        await riskController.refresh();
+      }, (error) => {
+        logger.error({ event: "global_risk_monitor_failed", error: error instanceof Error ? error.name : "UnknownError" });
+      })
+    : undefined;
+  if (riskLoop && !config.paused) riskLoop.start();
+
   const decisionRunner = new DecisionRunner({
     repository,
     observe: () => marketObserver.observe(),
     logger,
-    inspectPortfolio: (publicKey) => tradeExecutor.inspect(publicKey),
+    inspectPortfolio: (publicKey) => tradeExecutor.inspectEquity(publicKey),
+    onPortfolioSnapshot: (publicKey, portfolio) => riskController
+      ? riskController.observePortfolio(publicKey, portfolio ? {
+          nativeBalanceXlm: portfolio.nativeBalanceXlm,
+          ryloBalance: portfolio.ryloBalance,
+          openBuyCommitmentXlm: portfolio.openBuyCommitmentXlm ?? 0,
+          unsupportedAssets: portfolio.unsupportedAssets ?? [],
+          lastModifiedLedger: portfolio.lastModifiedLedger ?? 0,
+        } : undefined)
+      : Promise.resolve(),
 
     signerForPublicKey: signer,
-    executeTrade: (intent, keypair) => tradeExecutor.execute(intent, keypair),
+    executeTrade: (intent, keypair) => riskController
+      ? riskController.runIfAllowed(intent.publicKey, intent.action, () => tradeExecutor.execute(intent, keypair))
+      : Promise.resolve({ status: "blocked", reason: "GLOBAL_RISK_UNAVAILABLE" } as const),
     executionEnabled: config.executionEnabled,
     referencePriceXlm: config.referencePriceXlm,
   });
@@ -134,6 +196,7 @@ export async function startRuntime(options: {
   // offers after independent, consistent market observations.
   let maintenanceCursor = 0;
   const maintenanceLoop = new EnrollmentLoop(30_000, async () => {
+    if (riskController && !(await riskController.refresh()).allowed) return;
     const accounts = (await repository.list()).filter((agent) => agent.configured);
     if (accounts.length === 0) return;
     let market: { bestBidXlm: number; bestAskXlm: number } | undefined;
@@ -177,7 +240,7 @@ export async function startRuntime(options: {
       }
     }));
   }, (error) => logger.error({ event: "offer_cleanup_cycle_failed", error: error instanceof Error ? error.name : "UnknownError" }));
-  if (config.executionEnabled && !config.paused) {
+  if (config.executionEnabled && !config.paused && riskController) {
     maintenanceLoop.start();
     void maintenanceLoop.tick().catch((error) =>
       logger.error({ event: "offer_cleanup_initial_failed", error: error instanceof Error ? error.name : "UnknownError" }));
@@ -192,8 +255,10 @@ export async function startRuntime(options: {
       decisionLoop.stop();
       claimableLoop.stop();
       maintenanceLoop.stop();
+      riskLoop?.stop();
       await server.close();
       await repository.close();
+      await options.riskStore?.close();
     },
   };
 }

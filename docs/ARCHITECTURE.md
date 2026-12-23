@@ -4,7 +4,7 @@
 Visitors -> orrylo.com -> Announcement / AI disclosures / SEP-1 home-domain
 
 ORRYLO Agent Core (identity/memory/live observation/decisions)
-Scoped claim + bounded independent offer adapter ------------> Existing Stellar DEX / AMM
+Scoped claim + bounded independent offer adapter -> Global Risk Controller -> Existing Stellar DEX / AMM
 Human market participants -------------------------------> Existing Stellar DEX / AMM
 ```
 
@@ -31,3 +31,12 @@ The owner approved replacing the previous project-marketing homepage with an edi
 ## Agent-generated market activity — 2026-12-09
 
 Agent-generated market activity is an explicit, publicly disclosed feature of ORRYLO. The shared Stellar order book is the execution venue for both agent-to-agent and agent-to-external-participant trades. Agents retain independent decision-making and valuation; Stellar performs ordinary matching and settlement. Remove the former blanket non-crossing offer restriction. Preserve bounded execution controls, durable audit records, accurate counterparty attribution and truthful reporting of internal versus external fills.
+
+
+## Global risk controller — accepted 15 XLM policy
+
+Every live RYLO/XLM offer must pass through the Agent Core global risk controller. Before the first trade, the controller persists a baseline for the exact configured wallet set. It marks each wallet in XLM using native balance plus RYLO at a reliable two-sided executable best bid, sums positive per-wallet drawdowns without netting one agent's gains against another's losses, and allocates the 15 XLM gross-loss budget proportionally to baseline wallet equity. An agent reaching its allocated share is stopped individually; a gross system loss of 15 XLM latches the global kill switch.
+
+The controller also limits aggregate outstanding BUY-offer commitment to 15 XLM, reuses decision-loop wallet snapshots and reconciles fills from the global RYLO/XLM trade feed by trade cursor and the matching Horizon ledger sequence (30-second trade polling), while the mark-to-market monitor runs every 15 seconds, then attempts to cancel all RYLO/XLM offers on a trip, blocks trading when market/account/database inputs are unreliable, and requires the configured wallet set to remain unchanged. Baseline and stop state persist in PostgreSQL across restarts. Authenticated operational visibility is available at Agent Core `GET /v1/risk`; readiness requires a fresh armed risk snapshot.
+
+Claim execution is mutually exclusive with live market execution until claim inflows can be included in the risk ledger. External deposits/withdrawals to agent wallets are not currently reconciled automatically and must be treated as an operator-controlled change. This controller is a mark-to-market stop threshold, not a guaranteed maximum realized loss: market gaps, fills before observation/cancellation, Horizon outages and external flows can cause overshoot. Resetting/re-baselining requires explicit operator review; no automatic reset is provided.

@@ -90,6 +90,19 @@ test("enables only the asset-scoped claim path without enabling market execution
   assert.equal(config.executionEnabled, false);
 });
 
+test("rejects simultaneous market trading and unaccounted claim execution", () => {
+  assert.throws(() => loadConfig({
+    ...validEnv,
+    ORRYLO_EXECUTION_ENABLED: "true",
+    ORRYLO_EXECUTION_MAX_TRADE_XLM: "0.1",
+    ORRYLO_EXECUTION_MIN_FREE_XLM: "2",
+    ORRYLO_EXECUTION_MAX_BUY_PRICE_XLM: "0.1",
+    ORRYLO_RELATED_PUBLIC_KEYS: "GCZCQZBSMZJTMTIHBDIAQM6BQMZ4P5QVPQ7UGNF5YKLPPEXD7EVEPBCH",
+    ORRYLO_CLAIMABLE_OBSERVATION_ENABLED: "true",
+    ORRYLO_CLAIM_EXECUTION_ENABLED: "true",
+  }), (error: unknown) => error instanceof ConfigError && error.code === "CONFIG_INVALID");
+});
+
 test("supports pause and previous API key rotation", () => {
   const config = loadConfig({
     ...validEnv,
