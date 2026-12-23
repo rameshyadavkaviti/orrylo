@@ -177,7 +177,7 @@ test("agent-specific proportional loss budget stops only the affected agent", as
 
   assert.equal((await controller.refresh()).allowed, true);
   await controller.observePortfolio(walletA, {
-    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2,
+    nativeBalanceXlm: 94, ryloBalance: 0, openBuyCommitmentXlm: 0, unsupportedAssets: [], lastModifiedLedger: 2, lastModifiedTimeMs: Date.now(),
   });
   const risk = await controller.refresh();
   assert.equal(risk.status, "armed");
@@ -268,6 +268,7 @@ test("global trade feed reconciles fills into cached wallet balances", async () 
       openBuyCommitmentXlm: 0,
       unsupportedAssets: [],
       lastModifiedLedger: 1,
+      lastModifiedTimeMs: Date.now() - 10_000,
     }),
     fetcher,
   });
