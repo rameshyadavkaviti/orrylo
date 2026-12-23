@@ -263,7 +263,7 @@
         "external wallet flows can cause overshoot or distort mark-to-market accounting"
       ],
       "budget_utilization": "Gross positive drawdown plus outstanding BUY-offer commitment; BUY commitments consume the 15 XLM budget before filling.",
-      "fill_reconciliation": "Reuse decision-loop account snapshots and reconcile RYLO/XLM order-book fills from the global Horizon trade feed using trade cursors and account last-modified timestamps."
+      "fill_reconciliation": "Reuse decision-loop account snapshots and reconcile RYLO/XLM order-book fills from the global Horizon trade feed, resolving each trade's ledger_close_time to its exact ledger sequence from Horizon ledgers."
     }
   },
   "provenance": {
