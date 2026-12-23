@@ -96,6 +96,7 @@ export class GlobalRiskController {
   private tradeCursor: string | null = null;
   private readonly portfolioCache = new Map<string, CachedPortfolio>();
   private readonly pendingBuyByWallet = new Map<string, number>();
+  private readonly lastCancelAttemptAt = new Map<string, number>();
 
   constructor(private readonly options: {
     repository: AgentRepository;
@@ -521,6 +522,9 @@ export class GlobalRiskController {
   }
 
   private async cancelWalletOffers(publicKey: string): Promise<void> {
+    const now = Date.now();
+    if (now - (this.lastCancelAttemptAt.get(publicKey) ?? 0) < 30_000) return;
+    this.lastCancelAttemptAt.set(publicKey, now);
     const signer = this.options.signerForPublicKey(publicKey);
     if (!signer) {
       this.options.logger.error({ event: "risk_emergency_cancel_missing_signer", publicKey });
