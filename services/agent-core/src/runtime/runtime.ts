@@ -82,6 +82,7 @@ export async function startRuntime(options: {
         ryloCode: config.ryloCode,
         ryloIssuer: config.ryloIssuer,
         refreshIntervalMs: 15_000,
+        tradePollIntervalMs: 30_000,
       })
     : undefined;
 
