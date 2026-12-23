@@ -143,6 +143,10 @@ export class GlobalRiskController {
         return;
       }
       this.validatePortfolio(portfolio);
+      const previous = this.portfolioCache.get(publicKey);
+      if (previous && portfolio.lastModifiedLedger < previous.lastModifiedLedger) {
+        throw new Error("PORTFOLIO_LEDGER_REGRESSION");
+      }
       const now = Date.now();
       this.portfolioCache.set(publicKey, { ...portfolio, observedAtMs: now, lastUpdatedAtMs: now });
       this.pendingBuyByWallet.delete(publicKey);
