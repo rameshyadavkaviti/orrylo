@@ -53,7 +53,7 @@ function emptyTradeFetcher(): typeof fetch {
   });
 }
 
-function controllerOptions(overrides: Record<string, unknown> = {}) {
+function controllerOptions(overrides: Partial<ConstructorParameters<typeof GlobalRiskController>[0]> = {}) {
   const keys = new Map([[walletA, Keypair.random()], [walletB, Keypair.random()]]);
   return {
     repository: repository(),
