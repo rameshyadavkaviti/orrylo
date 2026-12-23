@@ -98,6 +98,7 @@ export async function startRuntime(options: {
         status: initialRisk.status,
         allowed: initialRisk.allowed,
         lossXlm: initialRisk.lossXlm,
+        riskUtilizationXlm: initialRisk.riskUtilizationXlm,
         maxLossXlm: initialRisk.maxLossXlm,
         reason: initialRisk.reason,
       });
