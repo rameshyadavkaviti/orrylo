@@ -24,6 +24,7 @@ export interface RiskPortfolioSnapshot {
 
 interface CachedPortfolio extends RiskPortfolioSnapshot {
   observedAtMs: number;
+  lastUpdatedAtMs: number;
 }
 
 interface HorizonTrade {
@@ -34,6 +35,7 @@ interface HorizonTrade {
   counter_amount?: string;
   base_is_seller?: boolean;
   trade_type?: string;
+  ledger_close_time?: string;
 }
 
 interface RiskLogger {
@@ -140,7 +142,8 @@ export class GlobalRiskController {
         return;
       }
       this.validatePortfolio(portfolio);
-      this.portfolioCache.set(publicKey, { ...portfolio, observedAtMs: Date.now() });
+      const now = Date.now();
+      this.portfolioCache.set(publicKey, { ...portfolio, observedAtMs: now, lastUpdatedAtMs: now });
       this.pendingBuyByWallet.delete(publicKey);
       this.stateDirty = true;
       if (this.cachedState && this.lastMarkPriceXlm !== null &&
@@ -251,7 +254,7 @@ export class GlobalRiskController {
       if (missing.length > 0) return unavailable("PORTFOLIO_SNAPSHOT_MISSING");
       const now = Date.now();
       const stale = walletKeys.some((publicKey) =>
-        now - this.portfolioCache.get(publicKey)!.observedAtMs > this.options.maxPortfolioAgeMs);
+        now - this.portfolioCache.get(publicKey)!.lastUpdatedAtMs > this.options.maxPortfolioAgeMs);
       if (stale) return unavailable("PORTFOLIO_SNAPSHOT_STALE");
 
       const refreshInterval = this.options.refreshIntervalMs ?? 15_000;
@@ -300,7 +303,8 @@ export class GlobalRiskController {
     const rows = await mapLimit(agents, 10, async (agent) => {
       const portfolio = await this.options.inspectEquity(agent.publicKey);
       this.validatePortfolio(portfolio);
-      return [agent.publicKey, { ...portfolio, observedAtMs: Date.now() }] as const;
+      const now = Date.now();
+      return [agent.publicKey, { ...portfolio, observedAtMs: now, lastUpdatedAtMs: now }] as const;
     });
     this.portfolioCache.clear();
     for (const [publicKey, portfolio] of rows) this.portfolioCache.set(publicKey, portfolio);
@@ -310,7 +314,8 @@ export class GlobalRiskController {
       const refreshed = await mapLimit([...affected], 10, async (publicKey) => {
         const portfolio = await this.options.inspectEquity(publicKey);
         this.validatePortfolio(portfolio);
-        return [publicKey, { ...portfolio, observedAtMs: Date.now() }] as const;
+        const now = Date.now();
+        return [publicKey, { ...portfolio, observedAtMs: now, lastUpdatedAtMs: now }] as const;
       });
       for (const [publicKey, portfolio] of refreshed) this.portfolioCache.set(publicKey, portfolio);
     }
@@ -452,6 +457,8 @@ export class GlobalRiskController {
         !Number.isFinite(counterAmount) || baseAmount <= 0 || counterAmount <= 0) return;
     if (typeof trade.base_is_seller !== "boolean") throw new Error("TRADE_FEED_DIRECTION_MISSING");
 
+    const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
+    if (!Number.isFinite(tradeTimeMs)) throw new Error("TRADE_FEED_TIME_MISSING");
     const baseIsSeller = trade.base_is_seller;
     const baseSide = baseIsSeller
       ? { ryloDelta: -baseAmount, xlmDelta: counterAmount }
@@ -459,8 +466,8 @@ export class GlobalRiskController {
     const counterSide = baseIsSeller
       ? { ryloDelta: baseAmount, xlmDelta: -counterAmount }
       : { ryloDelta: -baseAmount, xlmDelta: counterAmount };
-    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0);
-    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0);
+    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0, tradeTimeMs);
+    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0, tradeTimeMs);
   }
 
   private applyWalletTrade(
@@ -468,10 +475,13 @@ export class GlobalRiskController {
     delta: { ryloDelta: number; xlmDelta: number },
     agents: Set<string>,
     xlmBuyAmount: number,
+    tradeTimeMs: number,
   ): void {
     if (!agents.has(publicKey)) return;
     const cached = this.portfolioCache.get(publicKey);
     if (!cached) throw new Error("TRADE_FEED_WALLET_SNAPSHOT_MISSING");
+    // Account snapshots already include fills whose ledger closed before the snapshot.
+    if (tradeTimeMs <= cached.observedAtMs) return;
     const nextRylo = cached.ryloBalance + delta.ryloDelta;
     const nextXlm = cached.nativeBalanceXlm + delta.xlmDelta;
     if (nextRylo < -1e-7 || nextXlm < -1e-7) throw new Error("TRADE_FEED_BALANCE_UNDERFLOW");
@@ -480,7 +490,8 @@ export class GlobalRiskController {
       ryloBalance: Math.max(0, nextRylo),
       nativeBalanceXlm: Math.max(0, nextXlm),
       openBuyCommitmentXlm: Math.max(0, cached.openBuyCommitmentXlm - xlmBuyAmount),
-      observedAtMs: Date.now(),
+      observedAtMs: cached.observedAtMs,
+      lastUpdatedAtMs: Date.now(),
     });
   }
 
