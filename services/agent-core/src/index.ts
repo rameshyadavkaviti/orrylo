@@ -2,12 +2,14 @@ import { loadConfig } from "./config.js";
 import { PostgresAgentRepository } from "./db/repository.js";
 import { buildServer } from "./http/server.js";
 import { startRuntime } from "./runtime/runtime.js";
+import { PostgresGlobalRiskStore } from "./risk/risk-store.js";
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const repository = PostgresAgentRepository.connect(config.databaseUrl);
   const server = buildServer({ config, repository });
-  const runtime = await startRuntime({ config, repository, env: process.env, server, logger: console });
+  const riskStore = config.executionEnabled ? new PostgresGlobalRiskStore(config.databaseUrl) : undefined;
+  const runtime = await startRuntime({ config, repository, env: process.env, server, logger: console, riskStore });
   const shutdown = async () => {
     await runtime.stop();
     process.exit(0);
