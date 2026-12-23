@@ -21,7 +21,6 @@ export interface RiskPortfolioSnapshot {
   openBuyCommitmentXlm: number;
   unsupportedAssets: string[];
   lastModifiedLedger: number;
-  lastModifiedTimeMs: number;
 }
 
 interface CachedPortfolio extends RiskPortfolioSnapshot {
@@ -38,6 +37,12 @@ interface HorizonTrade {
   base_is_seller?: boolean;
   trade_type?: string;
   ledger_close_time?: string;
+}
+
+interface HorizonLedger {
+  paging_token?: string;
+  sequence?: number;
+  closed_at?: string;
 }
 
 interface RiskLogger {
@@ -341,7 +346,7 @@ export class GlobalRiskController {
       const refreshed = await mapLimit([...affected.keys()], 10, async (publicKey) => {
         const portfolio = await this.options.inspectEquity(publicKey);
         this.validatePortfolio(portfolio);
-        if (portfolio.lastModifiedTimeMs < affected.get(publicKey)!) {
+        if (portfolio.lastModifiedLedger < affected.get(publicKey)!) {
           throw new Error("BOOTSTRAP_ACCOUNT_BEHIND_TRADE_FEED");
         }
         const now = Date.now();
@@ -358,8 +363,7 @@ export class GlobalRiskController {
     if (!Number.isFinite(portfolio.nativeBalanceXlm) || portfolio.nativeBalanceXlm < 0 ||
         !Number.isFinite(portfolio.ryloBalance) || portfolio.ryloBalance < 0 ||
         !Number.isFinite(portfolio.openBuyCommitmentXlm) || portfolio.openBuyCommitmentXlm < 0 ||
-        !Number.isInteger(portfolio.lastModifiedLedger) || portfolio.lastModifiedLedger < 1 ||
-        !Number.isFinite(portfolio.lastModifiedTimeMs) || portfolio.lastModifiedTimeMs <= 0) {
+        !Number.isInteger(portfolio.lastModifiedLedger) || portfolio.lastModifiedLedger < 1) {
       throw new Error("INVALID_AGENT_EQUITY");
     }
     if (portfolio.unsupportedAssets.length > 0) throw new Error("UNSUPPORTED_ASSET_IN_AGENT_WALLET");
@@ -433,15 +437,17 @@ export class GlobalRiskController {
     for (let page = 0; page < 20; page += 1) {
       const records = await this.fetchTrades(cursor);
       if (records.length === 0) break;
+      const ledgerByCloseTime = await this.fetchLedgerSequencesForTrades(records);
       for (const trade of records) {
         if (!trade.paging_token) throw new Error("TRADE_FEED_CURSOR_MISSING");
         const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
-        if (!Number.isFinite(tradeTimeMs)) throw new Error("TRADE_FEED_TIME_MISSING");
+        const ledger = ledgerByCloseTime.get(tradeTimeMs);
+        if (!ledger) throw new Error("TRADE_LEDGER_NOT_RESOLVED");
         if (trade.base_account && agents.has(trade.base_account)) {
-          affected.set(trade.base_account, Math.max(affected.get(trade.base_account) ?? 0, tradeTimeMs));
+          affected.set(trade.base_account, Math.max(affected.get(trade.base_account) ?? 0, ledger));
         }
         if (trade.counter_account && agents.has(trade.counter_account)) {
-          affected.set(trade.counter_account, Math.max(affected.get(trade.counter_account) ?? 0, tradeTimeMs));
+          affected.set(trade.counter_account, Math.max(affected.get(trade.counter_account) ?? 0, ledger));
         }
       }
       cursor = records[records.length - 1]!.paging_token ?? cursor;
@@ -481,9 +487,13 @@ export class GlobalRiskController {
     for (let page = 0; page < 20; page += 1) {
       const records = await this.fetchTrades(currentCursor);
       if (records.length === 0) return;
+      const ledgerByCloseTime = await this.fetchLedgerSequencesForTrades(records);
       for (const trade of records) {
         if (!trade.paging_token) throw new Error("TRADE_FEED_CURSOR_MISSING");
-        this.applyTrade(trade, agents);
+        const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
+        const ledger = ledgerByCloseTime.get(tradeTimeMs);
+        if (!ledger) throw new Error("TRADE_LEDGER_NOT_RESOLVED");
+        this.applyTrade(trade, agents, ledger);
         this.tradeCursor = trade.paging_token;
       }
       currentCursor = this.tradeCursor ?? currentCursor;
@@ -493,7 +503,46 @@ export class GlobalRiskController {
     }
   }
 
-  private applyTrade(trade: HorizonTrade, agents: Set<string>): void {
+  private async fetchLedgerSequencesForTrades(records: HorizonTrade[]): Promise<Map<number, number>> {
+    const unresolved = new Set<number>();
+    for (const trade of records) {
+      const closeTime = Date.parse(trade.ledger_close_time ?? "");
+      if (!Number.isFinite(closeTime)) throw new Error("TRADE_FEED_TIME_MISSING");
+      unresolved.add(closeTime);
+    }
+    const result = new Map<number, number>();
+    let cursor: string | undefined;
+    for (let page = 0; page < 20 && unresolved.size > 0; page += 1) {
+      const url = new URL(this.options.horizonUrl.replace(/\/$/, "") + "/ledgers");
+      url.searchParams.set("order", "desc");
+      url.searchParams.set("limit", "200");
+      if (cursor) url.searchParams.set("cursor", cursor);
+      const response = await (this.options.fetcher ?? fetch)(url, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error("HORIZON_LEDGER_FEED_ERROR:" + response.status);
+      const body = await response.json() as { _embedded?: { records?: HorizonLedger[] } };
+      const ledgers = body._embedded?.records ?? [];
+      if (ledgers.length === 0) break;
+      for (const ledger of ledgers) {
+        const closeTime = Date.parse(ledger.closed_at ?? "");
+        const sequence = Number(ledger.sequence);
+        if (Number.isFinite(closeTime) && Number.isInteger(sequence) && sequence > 0 && unresolved.has(closeTime)) {
+          result.set(closeTime, sequence);
+          unresolved.delete(closeTime);
+        }
+      }
+      if (unresolved.size === 0 || ledgers.length < 200) break;
+      const nextCursor = ledgers[ledgers.length - 1]!.paging_token;
+      if (!nextCursor) throw new Error("HORIZON_LEDGER_CURSOR_MISSING");
+      cursor = nextCursor;
+    }
+    if (unresolved.size > 0) throw new Error("TRADE_LEDGER_NOT_RESOLVED");
+    return result;
+  }
+
+  private applyTrade(trade: HorizonTrade, agents: Set<string>, tradeLedger: number): void {
     if (trade.trade_type !== "orderbook") throw new Error("TRADE_FEED_TYPE_MISMATCH");
     const baseAccount = trade.base_account;
     const counterAccount = trade.counter_account;
@@ -505,8 +554,6 @@ export class GlobalRiskController {
     }
     if (typeof trade.base_is_seller !== "boolean") throw new Error("TRADE_FEED_DIRECTION_MISSING");
 
-    const tradeTimeMs = Date.parse(trade.ledger_close_time ?? "");
-    if (!Number.isFinite(tradeTimeMs)) throw new Error("TRADE_FEED_TIME_MISSING");
     const baseIsSeller = trade.base_is_seller;
     const baseSide = baseIsSeller
       ? { ryloDelta: -baseAmount, xlmDelta: counterAmount }
@@ -515,8 +562,8 @@ export class GlobalRiskController {
       ? { ryloDelta: baseAmount, xlmDelta: -counterAmount }
       : { ryloDelta: -baseAmount, xlmDelta: counterAmount };
     if (baseAccount === counterAccount) return;
-    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0, tradeTimeMs);
-    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0, tradeTimeMs);
+    this.applyWalletTrade(baseAccount, baseSide, agents, !baseIsSeller ? counterAmount : 0, tradeLedger);
+    this.applyWalletTrade(counterAccount, counterSide, agents, baseIsSeller ? counterAmount : 0, tradeLedger);
   }
 
   private applyWalletTrade(
@@ -524,13 +571,13 @@ export class GlobalRiskController {
     delta: { ryloDelta: number; xlmDelta: number },
     agents: Set<string>,
     xlmBuyAmount: number,
-    tradeTimeMs: number,
+    tradeLedger: number,
   ): void {
     if (!agents.has(publicKey)) return;
     const cached = this.portfolioCache.get(publicKey);
     if (!cached) throw new Error("TRADE_FEED_WALLET_SNAPSHOT_MISSING");
-    // Account snapshots already include fills whose ledger-close time is at or before their last-modified time.
-    if (tradeTimeMs <= cached.lastModifiedTimeMs) return;
+    // Account snapshots already include fills at or before their last-modified ledger.
+    if (tradeLedger <= cached.lastModifiedLedger) return;
     const nextRylo = cached.ryloBalance + delta.ryloDelta;
     const nextXlm = cached.nativeBalanceXlm + delta.xlmDelta;
     if (nextRylo < -1e-7 || nextXlm < -1e-7) throw new Error("TRADE_FEED_BALANCE_UNDERFLOW");
